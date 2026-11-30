@@ -1787,7 +1787,7 @@ export class Layer extends Emitter {
    */
   getInfoFormat(ogcService) {
     if (this.isMulti() && !this.isXYZ()) {
-      return 'application/vnd.ogc.gml';
+      return 'application/json';
     }
     // external arcgismapserver
     if (this.state.infoformat && '' !== this.state.infoformat && this.isArcgisMapserver()) {
@@ -1796,7 +1796,7 @@ export class Layer extends Emitter {
     if (this.state.infoformat && '' !== this.state.infoformat && 'wfs' !== ogcService) {
       return this.state.infoformat;
     }
-    return 'application/vnd.ogc.gml';
+    return 'application/json';
   }
 
   /**
@@ -1893,7 +1893,7 @@ export class Layer extends Emitter {
         filtertoken:   ApplicationState.tokens.filtertoken,
         LAYERS:        layers,
         QUERY_LAYERS:  layers,
-        INFO_FORMAT:   this.getInfoFormat() || 'application/vnd.ogc.gml',
+        INFO_FORMAT:   this.getInfoFormat() || 'application/json',
         FEATURE_COUNT: opts.feature_count || 10,
         CRS:           (is_table ? ApplicationState.map_epsg : projections.map.getCode()),
         I:             opts.I,
@@ -2073,7 +2073,7 @@ export class Layer extends Emitter {
       LAYERS:               (layers || [this.getWMSInfoLayerName()]).map(l => l.getWMSInfoLayerName()).join(','),
       QUERY_LAYERS:         (layers || [this.getWMSInfoLayerName()]).map(l => l.getWMSInfoLayerName()).join(','),
       filtertoken:          ApplicationState.tokens.filtertoken,
-      INFO_FORMAT:          this.getInfoFormat() || 'application/vnd.ogc.gml',
+      INFO_FORMAT:          this.getInfoFormat() || 'application/json',
       FEATURE_COUNT:        opts.feature_count ?? 10,
       WITH_GEOMETRY:        true,
       DPI:                  DOTS_PER_INCH,
@@ -2122,7 +2122,8 @@ export class Layer extends Emitter {
             console.warn('unsupported method: ', method);
           }
           return {
-            data: Layer._parse(layers[0].getInfoFormat(), {
+            // Parse with the actual format requested from the WMS server.
+            data: Layer._parse(params.INFO_FORMAT, {
               response,
               layers,
               wms:         true,
@@ -3440,9 +3441,11 @@ Layer._parse = function(type, params, opts) {
       ).filter(feature => {
         const featureId = feature.getId();
         const g3w_fid   = sanitizeFidFeature(featureId);
-        // in the case of wms getfeature without a filter return string contain layerName or layerid
-        const index = featureId == g3w_fid ? 0 : layersId.indexOf(featureId);
-        // skip when ..
+        const layerName = feature.get('featureType');
+        const index = 1 === layers.length
+          ? 0
+          : layersId.findIndex(id => layerName === id || featureId === id || String(featureId).startsWith(`${id}.`));
+        // skip if no matching layer index found
         if (-1 === index) {
           return false;
         }
