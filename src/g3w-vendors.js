@@ -84,8 +84,7 @@ Object.assign(globalThis, {
   /** @deprecated since 3.11.0 */
   isMobile: {
     get any() {
-      return undefined !== window.orientation ||
-        navigator?.userAgentData?.mobile ||
+      return navigator?.userAgentData?.mobile ||
         (
           ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
           window.matchMedia('(pointer: coarse)').matches &&
