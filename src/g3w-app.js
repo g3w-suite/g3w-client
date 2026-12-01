@@ -5482,6 +5482,8 @@ export default new (class GUI extends Emitter {
               }
               return layers;
             })
+            // filter out layers excluded from legend
+            .filter(l => !l.state.exclude_from_legend)
             .reduce((urls, layer) => {
               const url   = layer.getLegendUrl({
                 all:        !ApplicationState.project.state.context_base_legend, // true = dynamic legend
