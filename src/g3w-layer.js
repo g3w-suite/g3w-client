@@ -2081,7 +2081,6 @@ export class Layer extends Emitter {
       FI_POINT_TOLERANCE:   'map' === tolerance.unit ? undefined : tolerance.value,
       FI_LINE_TOLERANCE:    'map' === tolerance.unit ? undefined : tolerance.value,
       FI_POLYGON_TOLERANCE: 'map' === tolerance.unit ? undefined : tolerance.value,
-      G3W_TOLERANCE:        'map' === tolerance.unit ? undefined : tolerance.value * resolution,
       I:                    'map' === tolerance.unit ? undefined : Math.floor((coordinates[0] - bbox[0]) / resolution), // x
       J:                    'map' === tolerance.unit ? undefined : Math.floor((bbox[3] - coordinates[1]) / resolution), // y
       WIDTH:                size[0],
