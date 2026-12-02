@@ -433,7 +433,7 @@ Then('layer parsers preserve GeoJSON coordinates field labels and raw responses'
     const layer = createFixtureLayer();
     const collection = {
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', id: 7, geometry: { type: 'Point', coordinates: [12, 45] }, properties: { Name: 'Road' } }],
+      features: [{ type: 'Feature', id: 'Records.7', featureType: 'Records', geometry: { type: 'Point', coordinates: [12, 45] }, properties: { Name: 'Road' } }],
     };
     const projection = { crs: 'EPSG:4326', mapCrs: 'EPSG:3857' };
     const json = g3w.Layer._parse('g3w-vector/json', collection, projection);
@@ -463,7 +463,7 @@ Then('layer parsers preserve GeoJSON coordinates field labels and raw responses'
   assert.ok(Math.abs(result.json[1] - 5621521.486192066) < 0.001);
   assert.deepEqual(result.alias, result.json);
   assert.deepEqual(result.provider, result.json);
-  assert.deepEqual(result.application, { fid: 7, name: 'Road' });
+  assert.deepEqual(result.application, { fid: '7', name: 'Road' });
   assert.equal(result.raw, 'A plain report');
   assert.equal(result.html, '<em>HTML report</em>');
   assert.equal(result.unsupported, 'Not supported format');
