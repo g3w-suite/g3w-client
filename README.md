@@ -1,4 +1,4 @@
-# G3W-CLIENT v4.1.6
+# G3W-CLIENT v4.1.7
 
 [![License](https://img.shields.io/badge/license-MPL%202-blue.svg?style=flat)](LICENSE)
 
