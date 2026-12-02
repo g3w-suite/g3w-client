@@ -29,3 +29,26 @@ Feature: Map tools in the local browser
   @streetview-workflows @streetview-key @covers:src/static/map-controls/streetview.js
   Scenario: The vendor rejects a position with no panorama
     Then a rejected panorama request disables the tool and clears its marker
+
+  @print-download-workflows @covers:src/static/map-controls/screenshot.js @covers:src/utils/saveBlob.js
+  Scenario Outline: Print downloads preserve the generated image format
+    Then downloading a "<format>" print preserves its bytes and extension
+
+    Examples:
+      | format |
+      | png    |
+      | jpg    |
+      | svg    |
+
+  @print-download-workflows @covers:src/static/map-controls/screenshot.js
+  Scenario: A failed print download releases the sidebar
+    Then a failed print download restores the controls without closing the preview
+
+  @print-download-workflows @covers:src/static/map-controls/screenshot.js
+  Scenario Outline: PDF prints use the document preview and the requested geospatial options
+    Then generating a "<format>" print preserves the PDF and previews it as a document
+
+    Examples:
+      | format |
+      | pdf    |
+      | geopdf |
