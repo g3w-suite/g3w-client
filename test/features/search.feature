@@ -31,6 +31,15 @@ Feature: Configured searches in the local browser
   Scenario: Mobile date searches store server dates and bring text inputs into view
     Then mobile search dates and focus use the configured display and storage formats
 
+  Scenario Outline: Search behavior adapts to device capabilities
+    Then search behavior matches the "<profile>" screen profile
+    Examples:
+      | profile      |
+      | desktop      |
+      | touch-laptop |
+      | tablet       |
+      | phone        |
+
   Scenario Outline: Related searches resolve the parent layer
     Then a "<key>" related search filters its parent layer using child results
     Examples:

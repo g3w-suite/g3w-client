@@ -26,7 +26,7 @@ Before({ tags: '@search-workflows' }, async function () {
     } } } });
   });
   await this.corePage.evaluate(() => {
-    Vue.mixin({ methods: { isMobile: () => g3w.state.ismobile } });
+    Vue.mixin({ methods: { isMobile: () => g3w.app.isMobile() } });
     window.searchPanels = [];
     window.searchEffects = { shown: [], results: [], zooms: [], messages: [], closed: 0, hidden: 0 };
     window.searchMap = new ol.Map({ layers: [], controls: [], interactions: [], view: new ol.View({ center: [0, 0], zoom: 2 }) });
@@ -304,8 +304,6 @@ Then('removing a search filter clears its token and unsubscribes on close', asyn
 
 Then('mobile search dates and focus use the configured display and storage formats', async function () {
   const result = await this.corePage.evaluate(async () => {
-    g3w.state.ismobile = true;
-    window.orientation = 0;
     const sidebar = document.createElement('aside');
     sidebar.className = 'main-sidebar';
     sidebar.style.cssText = 'height:100px; overflow:auto; position:relative';
@@ -341,6 +339,53 @@ Then('mobile search dates and focus use the configured display and storage forma
   assert.ok(result.top > 0);
   assert.equal(result.scroll, result.top);
   assert.equal(result.hidden, 1);
+});
+
+Then('search behavior matches the {string} screen profile', async function (profile) {
+  const profiles = {
+    desktop:       { viewport: [1440, 900], touchPoints: 0, coarse: false, fine: true,  mobileUserAgent: false, mapSize: [256, 256], mobile: false, hidden: 0, scroll: false },
+    'touch-laptop': { viewport: [1280, 800], touchPoints: 10, coarse: false, fine: true, mobileUserAgent: false, mapSize: [0, 0],     mobile: false, hidden: 0, scroll: false },
+    tablet:        { viewport: [1024, 1366], touchPoints: 10, coarse: true, fine: false, mobileUserAgent: false, mapSize: [256, 256], mobile: true,  hidden: 0, scroll: true },
+    phone:         { viewport: [390, 844], touchPoints: 5, coarse: true, fine: false, mobileUserAgent: true,  mapSize: [0, 0],     mobile: true,  hidden: 1, scroll: true },
+  };
+  const expected = profiles[profile];
+  assert.ok(expected, `Unknown screen profile: ${profile}`);
+  const result = await this.corePage.evaluate(async config => {
+    const sidebar = document.createElement('aside');
+    sidebar.className = 'main-sidebar';
+    sidebar.style.cssText = 'height:100px; overflow:auto; position:relative';
+    document.body.append(sidebar);
+    sidebar.append(document.querySelector('#fixture'));
+    await mountSearch([searchField('name')]);
+    searchView.$el.style.paddingTop = '200px';
+    const input = document.getElementById('name');
+    input.focus({ preventScroll: true });
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const scrolled = sidebar.scrollTop > 0;
+    searchMap.setSize(config.mapSize);
+    let pointerType;
+    const button = searchView.$el.querySelector('#dosearch');
+    button.addEventListener('pointerdown', event => { pointerType = event.pointerType; });
+    button.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerType: config.touchPoints ? 'touch' : 'mouse',
+    }));
+    button.click();
+    await coreTestExports.waitFor(() => searchEffects.results.length === 1, 2000);
+    return {
+      viewport: [window.innerWidth, window.innerHeight],
+      touchPoints: navigator.maxTouchPoints,
+      mobile: g3w.state.ismobile,
+      detectedMobile: g3w.app.isMobile(),
+      pointerType, scrolled, hidden: searchEffects.hidden,
+    };
+  }, expected);
+  assert.deepEqual(result.viewport, expected.viewport);
+  assert.equal(result.touchPoints, expected.touchPoints);
+  assert.equal(result.mobile, expected.mobile);
+  assert.equal(result.detectedMobile, expected.mobile);
+  assert.equal(result.pointerType, expected.touchPoints ? 'touch' : 'mouse');
+  assert.equal(result.scrolled, expected.scroll);
+  assert.equal(result.hidden, expected.hidden);
 });
 
 Then('a {string} related search filters its parent layer using child results', async function (key) {
