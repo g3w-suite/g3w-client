@@ -146,7 +146,7 @@ export function SearchPanel(opts = {}, show = false) {
     setInputs,
     run: debounce((...args) => {
       const [w, h] = GUI.getMap().getSize();
-      const hide   = ApplicationState.ismobile && (0 === w || 0 === h);
+      const hide   = GUI.isMobile() && (0 === w || 0 === h);
       setTimeout(() => {
         if (hide) {
           GUI.hideSidebar();
