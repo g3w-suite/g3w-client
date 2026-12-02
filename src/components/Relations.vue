@@ -1,100 +1,88 @@
 <!--
-  @file
+  @file Browse related features and relation records.
   @since v3.7
 -->
 
 <template>
   <!-- CHOOSE A RELATION -->
   <div
-    v-if  = "'relations' === view"
+    v-if  = "relations"
     class = "layer-relations"
   >
     <div class = "header skin-background-color lighten">
-      <span style = "font-size: 1.1em;">{{ $t('List of relations of feature') }}</span>
-      <ul style = "padding: 1em 0 0 15px; list-style: square;">
-        <li v-for = "info in feature_info()"><b>{{ info.key }}</b>: {{ info.value }}</li>
+      <span style = "font-size: 1.1em;">{{ $t('List of relations of feature') }} <b>{{ parent_layer.getName() }}</b></span>
+      <ul style = "padding: 0 0 0 25px; list-style: square;">
+        <li v-for = "({ label, value }) in feature_info()"><b>{{ label }}</b>: {{ value }}</li>
       </ul>
     </div>
     <div style = "display: grid; grid-template-columns: repeat(2, auto); grid-column-gap: 5px;grid-row-gap: 5px;">
-      <div
-        v-for  = "relation in relations"
-        @click = "showRelation(relation)"
-        class  = "skin-border-color grid-item"
+      <button
+        v-for       = "relation in relations"
+        type        = "button"
+        class       = "skin-border-color grid-item"
+        @click.stop = "showRelation(relation)"
       >
-        <i class = "fas fa-sitemap" style = "padding: 6px;"></i>
+        <i aria-hidden = "true" class = "fas fa-sitemap" style = "padding: 6px;"></i>
         <b style = "padding: 5px; overflow: hidden; white-space: normal; overflow-wrap: break-word;">{{ relation.name }}</b>
-      </div>
+      </button>
     </div>
   </div>
 
   <!-- SELECTED RELATION -->
   <div
-    v-else-if = "'relation' === view"
+    v-else-if = "relation"
     class     = "layer-relation"
   >
+
     <div class = "header skin-background-color lighten">
+      <span style = "font-size: 1.1em;"><b>{{ relation.name }}</b> {{ $t('associated with the element') }} <b>{{ parent_layer.getName() }}</b></span>
+      <ul style = "padding: 0 0 0 25px; list-style: square;">
+        <li v-for = "({ label, value }) in feature_info()"><b>{{ label }}</b>: {{ value }}</li>
+      </ul>
+    </div>
 
+    <div class = "sub-header">
+
+      <!-- RELATION NAME -->
       <div class = "g3w-long-text">
-
-        <!-- BACK BUTTON -->
-        <button
-          v-if        = "relations.length > 1"
-          type        = "button"
-          title       = "Back to relations"
-          class       = "action-button fas fa-door-open"
-          style       = "font-size: 0.8em;"
-          @click.stop = "back"
-        ></button>
-
-        <!-- RELATION NAME -->
         <b class = "relation-tile"> {{ relation.name }} </b>
-
       </div>
       <div
-        v-if  = "table.rows.length"
         class = "table-tools"
       >
-
-        <!-- DOWNLOAD BUTTON -->
         <button
-          v-if           = "download_formats.length"
+          v-for          = "action in relation_actions"
+          :key           = "action.id"
           type           = "button"
-          v-disabled     = "ApplicationState.download"
-          class          = "action-button fas fa-download"
-          @click.stop    = "showDownloadModal"
-          title          = "Downloads"
-          data-placement = "left"
-        ></button>
-
-        <!-- CHART BUTTON -->
-        <button
-          v-if           = "has_charts"
-          class          = "action-button fas fa-chart-bar"
-          :class         = "[ chart.toggled ? 'toggled-white' : '',]"
-          @click.stop    = "toggleChart"
-          title          = "Show Chart"
+          v-disabled     = "!!action.state?.disabled"
+          class          = "action-button"
+          :class         = "[action.class, { 'toggled-white': action.state?.toggled }]"
+          :style         = "action.style"
+          @click.stop    = "action.cbk?.(layer.state, feature, action)"
+          :title         = "$t(action.hint)"
+          :aria-label    = "$t(action.hint)"
+          :aria-pressed  = "action.state?.toggled"
           data-placement = "bottom"
         ></button>
 
       </div>
     </div>
+
     <div
-      v-if       = "table.rows.length" 
       ref        = "wrapper"
       class      = "relation-table"
     >
       <div
         ref    = "content"
         :style = "{
-          width:       chart.toggled ? '70%' : '100%',
-          marginRight: chart.toggled ? '8px' : '3px',
-          position:    'relative',
+          flex:          '1',
+          minWidth:      '0',
+          display:       'flex',
+          flexDirection: 'column',
         }"
       >
-
         <!-- TOTAL ELEMENTS -->
-        <span>{{ table.rows.length }} {{ $t('entries') }}</span>
-
+        <span>{{ table.allfeatures }} {{ $t('entries') }}</span>
         <!-- TABLE CONTENT -->
         <table ref = "table">
           <thead>
@@ -138,30 +126,18 @@
                 v-if  = "showTools"
                 class = "table-tools"
               >
-                <span
-                  v-if           = "table.features[i].geometry"
-                  @click.stop    = "zoomToGeometry(table.features[i].geometry)"
-                  class          = "action-button row-form skin-color fas fa-map-marker-alt"
-                  title          = "Zoom to Geometry"
+                <button v-for = "action in getFeatureActions(table.features[i])" :key = "action.id"
+                  type           = "button"
+                  @click.stop    = "action?.cbk?.(layer.state, table.features[i], action)"
+                  :title         = "action.hint"
                   data-placement = "right"
-                ></span>
-                <span
-                  v-if           = "form_structure"
-                  @click.stop    = "showForm(i)"
-                  title          = "Form View"
-                  data-placement = "right"
-                  class          = "action-button row-form skin-color fas fa-table"
-                ></span>
-                <span
-                  v-if           = "isEditable"
-                  @click.stop    = "editFeature(i)"
-                  class          = "action-button row-form skin-color fas fa-pencil-alt"
-                  title          = "Edit"
-                  data-placement = "right"
-                ></span>
+                  class          = "action-button row-form skin-color"
+                  :class         = "[action.class, { 'disabled': !!(action.state || {}).disabled }]"
+                  :style         = "action.style"
+                ></button>
               </td>
               <td v-for = "value in row">
-                <field :state = "{ value }" />
+                <g3w-field :field-type = "getFieldType({ value })" :state = "{ value }" />
               </td>
             </tr>
           </tbody>
@@ -192,40 +168,22 @@
         </div>
       </div>
 
-      <!-- VERTICAL RESIZE -->
-      <div
-        v-show          = "chart.toggled"
-        class           = "skin-border-color lighten"
-        style           = "border-style: solid; border-width: 0 1px 0 1px; min-width: 5px; background-color: #ddd; cursor: col-resize;"
-        @mousedown.stop = "onChartResize"
-      ></div>
-
-      <!-- QPLOTLY CHART -->
-      <div
-        v-show   = "chart.toggled"
-        id       = "chart_content"
-        ref      = "chart"
-        :style   = "{ width: chart.toggled ? '30%' : '0' }"
-      ></div>
-
     </div>
-    <div v-else><span v-t = "'No relations found'"></span></div>
   </div>
 </template>
 
 <script>
 
-  import { G3W_FID, PAGELENGTHS, TIMEOUT } from 'g3w-constants';
-  import ApplicationState                  from 'g3w-state';
-  import Component                         from 'g3w-component';
-  import Field                             from 'components/FieldG3W.vue';
-  import { FieldsService }                 from 'components/g3w-fields';
-  import GUI                               from 'g3w-app';
-  import { debounce }                      from 'utils/debounce';
-  import { getCatalogLayerById }           from 'utils/getCatalogLayerById';
-  import { createRelationsUrl }            from 'utils/createRelationsUrl';
-  import { getAlphanumericProps }          from 'utils/getAlphanumericProps';
-  import { saveBlob }                      from 'utils/saveBlob';
+  import { G3W_FID, PAGELENGTHS } from 'g3w-constants';
+  import ApplicationState         from 'g3w-state';
+  import Component                from 'g3w-component';
+  import G3WField                 from 'components/G3WField.vue';
+  import G3WTabs                  from 'components/G3WTabs.vue';
+  import GUI                      from 'g3w-app';
+  import { debounce }             from 'utils/debounce';
+  import { getCatalogLayerById }  from 'utils/getCatalogLayerById';
+  import { createRelationsUrl }   from 'utils/createRelationsUrl';
+  import { getAlphanumericProps } from 'utils/getAlphanumericProps';
 
   export default {
 
@@ -233,11 +191,12 @@
     name: 'relation',
 
     components: {
-      Field,
+      'g3w-field': G3WField,
     },
 
     data() {
       const layer = getCatalogLayerById(this.$options.nmRelation?.referencedLayer || this.$options.relation?.referencingLayer || this.$options.layerId);
+
       return {
 
         layer,
@@ -248,12 +207,9 @@
         ApplicationState,
 
         /**
-         * @since 4.0.0 chart state (action button)
+         * @since 4.2.0
          */
-        chart: {
-          toggled: false,
-        },
-
+        relation_actions: [], //relation actions buttons
         /**
          * @since 3.11.2 table state
          */
@@ -261,10 +217,12 @@
           layerId:       layer.getId(),
           features:      [],
           page:          1,
+          allfeatures:   0,
           page_size:     layer.getAttributeTablePageLength() || PAGELENGTHS[1],
           rows:          [],
           rows_fid:      [],
-          ordering:      [-1, 'asc']
+          ordering:      [-1, 'asc'],
+          hasfeatures:   false, //@since 4.1.0 store if there are relations one mount (no change when filter table rows)
         },
 
         /**
@@ -275,17 +233,7 @@
         /**
          * @since 4.1.0
          */
-        loading:     false,
-
-        /**
-         * @since 4.1.0
-         */
         feature:     this.$options.feature ?? null,
-
-        /**
-         * @since 4.1.0
-         */
-        view:        'relations',
 
         /**
          * @since 4.1.0
@@ -295,7 +243,7 @@
         /**
          * @since 4.1.0
          */
-        relations: ((ApplicationState.project.getRelations() || []).reduce((group, r) => {
+        relations: !this.$options.relation && ((ApplicationState.project.getRelations() || []).reduce((group, r) => {
           group[r.referencedLayer] = group[r.referencedLayer] || [];
           group[r.referencedLayer].push(r);
           return group;
@@ -307,6 +255,8 @@
          * @since 4.1.0
          */
         layerId:     this.$options.layerId,
+        /**@since 4.2.0 contains array of action feature */
+        actions:     { [layer.getId()]: [] },
       };
     },
 
@@ -318,14 +268,17 @@
        * @since 3.9.0
        */
       showTools() {
-        return [!!this.isEditable, !!this.form_structure, !!this.table.features?.some(f => f.geometry)].filter(Boolean).length;
+        return Math.max(
+          [!!this.layer.isEditable(), !!this.form_structure, !!this.table.features?.some(f => f.geometry)].filter(Boolean).length,
+          ...this.table.features.map(feature => this.getFeatureActions(feature).length)
+        );
       },
 
       /**
        * @since 4.1.0
        */
       pages() {
-        return Math.ceil(this.table.rows.length / this.table.page_size);
+        return Math.ceil(this.table.allfeatures / this.table.page_size);
       },
 
       /**
@@ -333,13 +286,6 @@
        */
       nmRelation() {
         return ApplicationState.project.getRelationById(this?.relation?.nmRelationId);
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      download_formats() {
-        return this.layer.getDownloadFormats().filter(f => 'pdf' !== f); // exclude pdf because already includes all features
       },
 
       /**
@@ -357,15 +303,6 @@
       },
 
       /**
-       * @returns { boolean } whether relation layer is editable
-       * 
-       * @since 4.1.0 
-       */
-      isEditable() {
-        return this.layer.isEditable() && !this.layer.isInEditing();
-      },
-
-      /**
        * @since 4.1.0
        */
       featureId() {
@@ -375,20 +312,9 @@
       /**
        * @since 4.1.0
        */
-      charts() {
-        if ('relation' === this.view) {
-          return GUI.plotLayerIds.find(pid => this.relation.referencingLayer == pid) ? [this.relation.referencingLayer] : [];
-        } else {
-          return this.relations.map(r => GUI.plotLayerIds.find(id => r.referencingLayer === id)).filter(Boolean);
-        }
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      has_charts() {
-        return !!this.charts.find(id => this?.relation?.referencingLayer === id);
-      },
+      parent_layer() {
+        return getCatalogLayerById(this.$options.layerId);
+      }
 
     },
 
@@ -396,9 +322,37 @@
       async 'table.page_size'() {
         this.getData();
       },
+      async 'table.page'(page) {
+        this.getData({ page, ordering: this.table.ordering[0] });
+      },
     },
 
     methods: {
+      getFieldType({ type, value }) {
+        const fieldValue = Object.prototype.toString.call(value) === '[object Object]' && !value.coordinates && !value.vue ? value.value : value;
+        if ('vue' === type || fieldValue?.vue) {
+          return 'vue_field';
+        }
+        if (fieldValue?.[0]?.photo || /^(https?:\/\/[^\s]+)\.(png|jpg|jpeg|gif)$/i.test(fieldValue)) {
+          return 'photo_field';
+        }
+        if (/^https?:\/\/[^\s]+/.test(fieldValue)) {
+          return 'link_field';
+        }
+        if (fieldValue?.coordinates) {
+          return 'geo_field';
+        }
+        return fieldValue && 'object' === typeof fieldValue ? `${type}_field` : 'simple_field';
+      },
+
+      /**
+       * @since 4.2.0 
+       * @param action 
+       * @param feature 
+       */
+      getFeatureActions(feature) {
+        return this.actions[this.layer.getId()]?.filter(a => a.condition?.({ layer: this.layer, feature }) ?? a.show ?? true);
+      },
 
       /**
        * @param relation
@@ -406,25 +360,12 @@
        * @since 4.1.0
        */
       async showRelation(relation) {
-        this.loading  = true;
-        this.relation = relation;
-        try {
-          GUI.setCurrentContentOptions({ title: relation.name, crumb: { title: relation.name, text: true } });
-          this.view = 'relation';
-
-          await this.$nextTick();
-
-          this.layer = getCatalogLayerById(this.nmRelation?.referencedLayer || this.relation?.referencingLayer || this.layerId);
-         
-          this.relation.title = this.relation.name;
-
-          if ('ONE' !== this.relation.type) {
-            this.getData();
-          }
-        } catch(e) {
-          console.warn(e);
-        }
-        this.loading = true;
+        GUI.showRelations({
+          relationId: relation.id,
+          layerId:    this.layerId,
+          feature:    this.feature,
+          push:       true
+        });
       },
 
       /**
@@ -433,20 +374,19 @@
        * @since 4.1.0
        */
       feature_info() {
-        return Object
-          .entries(this.feature.attributes)
-          .filter(([_, value]) => (value && 'string' === typeof value && !value.includes('/')))
-          .map(([key, value]) => ({key, value})).slice(0,3)
+        const attributes = Object.entries(this.feature.attributes)
+        return this.parent_layer
+          .getFields()
+          .map(f => ({ label: f.label, value: attributes.find(([ key ]) => f.name === key)?.[1] }))
+          .filter(({ value }) => (![undefined, null, ''].includes(value) && !`${value}`.includes('/')))
+          .slice(0,3);
       },
 
      /**
-      * @param { Object } geometry
-      * @param geometry.type        Point, MultiPoint, etc ...
-      * @param geometry.coordinates
-      *
-      * @since 3.9.0
-      */
-      zoomToGeometry(geometry) {
+      * @since 4.2.0
+      */  
+      zoomToGeometry(_, feature) {
+        const geometry = feature?.geometry;
         if (geometry) {
           const geom = new ol.geom[geometry.type](geometry.coordinates);
           GUI.zoomToExtent(geom?.getExtent(), { highlight: true, highLightGeometry: geom });
@@ -476,7 +416,7 @@
        * @since 4.0.0
        */
       async getData({
-        ordering  = 0,
+        ordering  = -1,
         page      = 1,
       } = {}) {
         GUI.setLoadingContent(true);
@@ -495,7 +435,7 @@
               page,
               page_size: this.table.page_size,
               formatter: 1,
-              ordering:  ordering ? ('asc' === this.table.ordering[1] ? '' : '-') + this.columns[ordering].name : undefined,
+              ordering:  ordering < 0 ? undefined : ('asc' === this.table.ordering[1] ? '' : '-') + this.columns[ordering].name,
               field:     this.columns?.filter(c => c.search).map(c => `${c.name}|ilike|${c.search}`).join('|AND,') || undefined,
             }),
           })).json();
@@ -523,10 +463,11 @@
             }));
           }
 
-          this.table.features = features;
-          this.table.rows     = features.map(f => this.columns.filter(h => h).map(h => (h.value = (f.attributes || f.properties)[h.name])))
-          this.table.rows_fid = features.map(r => r.attributes[G3W_FID]);
-          this.table.page     = page;
+          this.table.allfeatures = response?.vector?.count;
+          this.table.features    = features;
+          this.table.rows        = features.map(f => this.columns.filter(h => h).map(h => (h.value = (f.attributes || f.properties)[h.name])))
+          this.table.rows_fid    = features.map(r => r.attributes[G3W_FID]);
+          this.table.page        = page;
 
         } catch(e) {
           console.warn(e);
@@ -539,30 +480,45 @@
       /**
        * @param i index
        */
-      async showForm(i) {
+      async showForm(layer, feature) {
         GUI.showContent({
           content: new Component({
             internalComponent: new (Vue.extend({
+              components: {
+                'g3w-tabs': G3WTabs,
+              },
               data: () => ({
-                layerid:        this.table.layerId,
-                feature:        this.table.features[i],
+                layerid:        layer.id,
+                feature:        feature,
                 fields:         this.columns.map(c => Object.assign(c, {
-                  value: this.table.features[i].attributes[c.name],
+                  value: feature.attributes[c.name],
                   query: true,
                   input: {
-                    type: `${FieldsService.getType(c)}`
+                    type: this.getFieldType(c)
                   }
                 })),
-                form_structure: this.form_structure,
+                form_structure:    this.form_structure,
+                feature_info:      this.feature_info(),
+                relation_name:     this.relation.name,
+                parent_layer_name: this.parent_layer.getName(),
               }),
               template: /* html */`
-                <div class="queryresults-wrapper">
-                  <div class ="queryresults-container">
-                    <table ref="table" class="table">
+                <div class = "queryresults-wrapper">
+                  <div class = "queryresults-container">
+                    <div class = "header skin-background-color lighten" style="margin: 5px 0 10px 0; padding: 5px;">
+                      <span style = "font-size: 1.1em;"><b>{{ relation_name }}</b> {{ $t('associated with the element') }} <b>{{ parent_layer_name }}</b></span>
+                      <ul style = "padding: 0 0 0 25px; list-style: square;">
+                        <li v-for = "({ label, value }) in feature_info"><b>{{ label }}</b>: {{ value }}</li>
+                      </ul>
+                    </div>
+                    <div class = "g3w-long-text" style="font-size: 1.3em;padding: 8px 3px;">
+                      <b class = "relation-tile"> {{ relation_name }} ({{ feature.id }})</b>
+                    </div>
+                    <table ref = "table" class="table">
                       <tbody>
                         <tr class="featurebox-body">
                           <td>
-                            <tabs
+                            <g3w-tabs
                               :layerid = "layerid"
                               :feature = "feature"
                               :fields  = "fields"
@@ -581,208 +537,79 @@
               }
             }))
           }),
+          title:      feature.id,
+          text:       true,
           push:       true,
           showgoback: true,
-          closable:   false,
-          title:      this.layer.getName() || this.layer.getTitle(),
         });
-      },
-
-      /**
-       * @param index
-       */
-      editFeature(index) {
-        GUI.editFeature({
-          layer: {
-            id:         this?.nmRelation?.referencedLayer ?? this.relation.referencingLayer,
-            attributes: this.columns,
-          },
-          feature: this.table.features[index],
-        });
-      },
-
-      /**
-       * @FIXME add description
-       */
-      async back() {
-        // hide opened chart
-        if (this.chart.toggled) {
-          this.toggleChart();
-        }
-        this.view = 'relations';
-        await this.$nextTick();
-        if (1 === this.relations.length) {
-          this.relations[0].noback = true;
-          await this.showRelation(this.relations[0]);
-        }
-        GUI.setCurrentContentOptions({ crumb: { title: 'info.list_of_relations' } });
-        this.loading = false;
-      },
-
-      onChartResize() {
-        const move = e => {
-          const perc                     =  (Math.abs(e.x - window.innerWidth) * 100 / this.$refs.wrapper.clientWidth); // percentage
-          this.$refs.content.style.width = `${100 - perc}%`;
-          this.$refs.chart.style.width   = `${perc}%`;
-        };
-        const el = document.getElementById('g3w-view-content');
-        el.addEventListener('mousemove', move);
-        el.addEventListener('mouseup', async () => { 
-          el.removeEventListener('mousemove', move); 
-          await this.$nextTick();
-          GUI.emit('resize') 
-        }, { once: true });
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      async showDownloadModal() {
-        const _   = g3w.gettext;
-
-        let layer = getCatalogLayerById(this.nmRelation?.referencedLayer || this.relation?.referencingLayer || this.layerId);
-        layer     = layer.state;
-
-        if (!layer) {
-          throw 'no layer';
-        }
-
-        const catalog_layer  = getCatalogLayerById(layer.id);
-
-        const dialog = Object.assign(document.createElement('template'), {
-          innerHTML: /* html */`
-            <dialog>
-              <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31"><i class="fas fa-download" style="margin-right: .5ch;"></i> ${ _('Export features') }</h4>
-              <form method="dialog">
-
-                <div class="form-group">
-                  <label>${ _('Layer') }</label>
-                  <select name="layer" class="form-control" disabled>
-                    <option value="${layer.id}" selected>${ layer.name || layer.title } (${ this.layerId })</option>
-                  </select>
-                </div>
-
-                <div class="form-group">
-                  <label>${ _('Data Format') }</label>
-                  <select name="format" class="form-control">
-                    ${[
-                        catalog_layer?.isGeoTIFFDownloadable?.() ? /* html */`<option value="GeoTiff">${ _('GeoTiff') }</option>` : '',
-                        catalog_layer?.isShpDownloadable?.()     ? /* html */`<option value="Shp">${ _('Shapefile') }</option>` : '',
-                        catalog_layer?.isGpxDownloadable?.()     ? /* html */`<option value="Gpx">${ _('GPX') }</option>` : '',
-                        catalog_layer?.isGpkgDownloadable?.()    ? /* html */`<option value="Gpkg">${ _('GeoPackage') }</option>` : '',
-                        catalog_layer?.isCsvDownloadable?.()     ? /* html */`<option value="Csv">${ _('CSV') }</option>` : '',
-                        catalog_layer?.isXlsDownloadable?.()     ? /* html */`<option value="Xls">${ _('Excel') }</option>` : '',
-                      ].filter(Boolean).join('')
-                    }
-                  </select>
-                </div>
-
-                <menu style="display: flex; justify-content: space-between;">
-                  <button id="confirm_button" type="submit" value="confirm" class="btn btn-block btn-success">Download</button>
-                </menu>
-              </form>
-
-            </dialog>
-          `.trim()
-        }).content.firstChild;
-
-        dialog.addEventListener("click", e => {
-          if (e.target === dialog) {
-            dialog.close();
-          }
-        });
-
-        dialog.addEventListener('close', async () => {
-          if ('confirm' === dialog.returnValue) {
-
-            ApplicationState.download = true;
-            try {
-              const format   = dialog.querySelector('[name="format"]').value.toLowerCase();
-
-              const response = await fetch(createRelationsUrl({
-                  layerId:  this.layerId,
-                  fid:      this.featureId,
-                  relation: this.relation,
-                  type:     format
-                }), {
-                method:  'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Access-Control-Expose-Headers': 'Content-Disposition', // get filename from server
-                },
-                body: JSON.stringify({ formatter: 1 }),
-                signal: AbortSignal.timeout(TIMEOUT),
-              });
-
-              if (!response?.ok) {
-                throw (await response.json()).message;
-              }
-
-              saveBlob(await response.blob(), response.headers.get('content-disposition').split('filename=').at(-1));
-
-            } catch(e) {
-              console.warn(e);
-              GUI.showUserMessage({
-                type:     'alert',
-                message:  e ?? 'info.server_error',
-                closable: true,
-              });
-            }
-
-            ApplicationState.download = false;
-          }
-          dialog.remove();
-        });
-
-        document.body.appendChild(dialog);
-        dialog.showModal();
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      async toggleChart() {
-        this.chart.toggled = !this.chart.toggled;
-        await this.$nextTick();
-        this.chart.container = this.chart.container || document.querySelector('#chart_content');
-        if (this.chart.toggled) {
-          GUI.showChart([this.relation.referencingLayer], this.chart.container, { relations: [this.relation], fid: this.featureId });
-        } else {
-          GUI.hideChart(this.chart.container);
-        }
       },
 
     },
 
     async mounted() {
+
       this.changeColumn = debounce((e, i) => {
         this.columns[i].search = e.target.value.trim();
         this.getData();
       });
-
       // autoload selected relation
       if (this.relation) {
-        this.showRelation(this.relation);
+        this.actions[this.table.layerId].push(...[
+          {
+            id :   "zoomgeometry",
+            cbk:   this.zoomToGeometry.bind(this),
+            hint:  "Zoom to Geometry",         
+            class: "fas fa-map-marker-alt",
+            condition: ({ layer, feature } = {}) => layer.state.geolayer && feature.geometry,
+          },
+          {
+            id:        "showform",
+            hint:      "Show Form",         
+            class:     "fas fa-table",
+            cbk:       this.showForm.bind(this),
+            condition: () => this.form_structure,
+          }   
+        ]);
+        // Let plugins extend the actions attached to individual related records.
+        GUI.addActionsForLayers(this.actions, [ {
+          id:       this.table.layerId,
+          features: this.table.features,
+        }]);
+
+        // Plugins append toolbar actions; each action can expose clear() for cleanup.
+        GUI.addActionsForRelation(this.relation_actions, {
+          // Layer containing the related records, and the relation being displayed.
+          layer:       this.nmRelation ? getCatalogLayerById(this.nmRelation.referencedLayer) : this.layer,
+          layerId:     this.layerId,
+          relation:    this.relation,
+          // Parent feature and its ID, used to filter content to this relation.
+          feature:     this.feature,
+          fid:         this.featureId,
+        });
+
+        this.relation.title = this.relation.name;
+        if ('ONE' !== this.relation.type) {
+          this.getData();
+          //set first time load
+          this.table.hasfeatures = this.table.rows.length > 0;
+        }
       }
     },
 
-    /**
-     * @fires hide-chart
-     */
-    async beforeDestroy() {
-      // hide opened chart
-      if (this.chart.toggled) {
-         GUI.hideChart(this.chart.container);
-      }
-      if (this.chart.container) {
-        this.$emit('hide-chart', this.chart.container);
-        this.chart.container = null;
-      }
+    beforeDestroy() {
+      // Release plugin content; one failed cleanup must not prevent the others.
+      Promise.allSettled(this.relation_actions.map(async action => action.clear?.())
+      ).then(results => results
+        .filter(result => 'rejected' === result.status)
+        .forEach(result => console.warn(result.reason))
+      );
       // reset columns search
       this.columns.forEach(c => delete c.search); 
       if (1 === this.relations.length) {
         delete this.relations[0].noback;
       }
+
+      this.actions[this.table.layerId] = [];
     },
 
   };
@@ -790,10 +617,8 @@
 
 <style scoped>
   .grid-item {
-    min-width: 0;
     min-height: 80px;
     border: 2px solid;
-    cursor:pointer;
     border-radius: 4px;
     background-color: #fff;
     display: flex;
@@ -808,16 +633,17 @@
     overflow-y: auto;
   }
 
-  .layer-relations > .header {
+  .header {
     margin: 5px 0 10px 0;
     padding: 5px;
   }
 
-  .layer-relation {
+  .layer-relation:not([style*="display: none"]) {
     margin-top: 3px;
+    flex-direction: column;
   }
 
-  .layer-relation > .header {
+  .sub-header {
     margin-top: 5px;
     margin-bottom: 5px;
     padding: 3px;
@@ -829,7 +655,7 @@
     margin: 0 !important;
   }
 
-  .layer-relation > .header > .g3w-long-text {
+  .sub-header > .g3w-long-text {
     border-radius: 3px;
     font-size: 1.3em;
   }
@@ -853,12 +679,6 @@
 
   .table-tools .action-button:hover {
     background-color: transparent;
-  }
-
-  #chart_content {
-    padding-bottom: 5px;
-    margin-bottom: 5px;
-    margin-left: 8px;
   }
 
   input.form-control.column-search::placeholder {
@@ -925,6 +745,8 @@
     justify-content: space-between;
     margin-bottom: 5px;
     margin-top: 3px;
-    height: 95%;
+    flex-grow: 1;
+    overflow: auto;
   }
+
 </style>

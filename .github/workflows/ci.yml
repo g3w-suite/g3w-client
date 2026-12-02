@@ -1,0 +1,69 @@
+# Test and validate on every push
+# - Runs BDD tests against local dev proxy
+# - Triggers canary release on success (dev branch only)
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      # Replace template config with test-environment paths
+      - name: Setup config.js
+        run: |
+          cp config.template.js config.js
+          sed -i "s|\.\./g3w-admin/g3w-admin|./build|g" config.js
+          sed -i "s|\.\./g3w-suite-docker/config/g3w-suite/overrides|./build/client|g" config.js
+          sed -i "s|\.\./g3w-suite-docker/shared-volume/plugins||g" config.js
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Cache Playwright browsers to avoid re-downloading on every run
+      - name: Cache Playwright browsers
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright browser
+        run: npx playwright install chromium
+
+      # Start dev proxy, wait for healthy response, run BDD tests
+      # Logs to /tmp in case of failure
+      - name: Run BDD tests against the local proxy
+        run: |
+          node build/dev.js > /tmp/g3w-client-dev.log 2>&1 &
+          DEV_PID=$!
+          trap 'kill "$DEV_PID"; wait "$DEV_PID" || true' EXIT
+          for i in {1..60}; do
+            if curl --silent --output /dev/null http://localhost:3000/; then
+              break
+            fi
+            sleep 1
+          done
+          if ! curl --silent --output /dev/null http://localhost:3000/; then
+            cat /tmp/g3w-client-dev.log
+            exit 1
+          fi
+          npm test

@@ -75,17 +75,15 @@ export class IframeApp extends Emitter {
 
     // emit 'app:ready' message when ready
     GUI.isMapReady().then(async () => {
-      // wait until "editing" plugin is loaded
-      if (window.initConfig.plugins.editing) {
-        await waitFor(() => GUI.getPlugin('editing'));
-      }
+      // wait until all plugins are loaded
+      await waitFor(() => 0 === ApplicationState.plugins.length);
       window.parent?.postMessage?.({
         id:        null,
         action:   'app:ready',
         response: {
           result: true,
           data: {
-            layers: ApplicationState.project.state.layers.map(l => ({ id: l.id, name: l.name }))
+            layers: ApplicationState.project.layers.map(l => ({ id: l.getId(), name: l.getName() }))
           }
         },
       }, '*');
@@ -127,7 +125,7 @@ export class IframeApp extends Emitter {
   async 'app:getcenter'(params = {}) {
     const center = GUI.getCenter();
     if (undefined !== params.epsg) {
-      params.epsg = normalizeEpsg(params.epsg)
+      params.epsg = normalizeEpsg(params.epsg);
       await ApplicationState.projections.set(params.epsg);
       return ol.proj.transform(center, GUI.getEpsg(), params.epsg);
     }
@@ -169,7 +167,7 @@ export class IframeApp extends Emitter {
   async 'app:getextent'(params = {}) {
     const extent = GUI.getMapExtent();
     if (params.epsg) {
-      params.epsg = normalizeEpsg(params.epsg)
+      params.epsg = normalizeEpsg(params.epsg);
       await ApplicationState.projections.set(params.epsg);
       return ol.proj.transformExtent(extent, GUI.getEpsg(), params.epsg);
     }
@@ -191,7 +189,7 @@ export class IframeApp extends Emitter {
     }
     /** If epsg is provide, get epsg definition */
     if (params.epsg) {
-      params.epsg = normalizeEpsg(params.epsg)
+      params.epsg = normalizeEpsg(params.epsg);
       await ApplicationState.projections.set(params.epsg);
       extent = ol.proj.transformExtent(extent, params.epsg, GUI.getEpsg());
     } else {
@@ -201,7 +199,7 @@ export class IframeApp extends Emitter {
         { duration: 200, center:     view.getCenter() },
         { duration: 200, resolution: view.getResolution() }
       );
-      view.fit(geometry, { constrainResolution: true, size: GUI.getMap().getSize() });
+      view.fit(geometry);
     }
     return extent;
   };
@@ -215,7 +213,7 @@ export class IframeApp extends Emitter {
    * @returns { Promise } qgs_layer_id
    */
   async 'app:zoomtofeature'(params = {}) {
-    params.qgs_layer_id = params.qgs_layer_id ? [].concat(params.qgs_layer_id) : ApplicationState.project.state.layers.map(l => ({ id: l.id, name: l.name }));
+    params.qgs_layer_id = params.qgs_layer_id ? [].concat(params.qgs_layer_id) : ApplicationState.project.layers.map(l => ({ id: l.id, name: l.name }));
     
     let found = false;
 

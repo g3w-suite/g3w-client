@@ -1,5 +1,5 @@
 <!--
-  @file
+  @file Display project and layer metadata.
   @since v3.7
 -->
 
@@ -78,24 +78,24 @@
                   <td class = "col-sm-10 value">
 
                     <!-- CONTACT NAME -->
-                    <div v-if="(project.metadata.contactinformation.personprimary || {}).contactperson || (project.metadata.contactinformation.personprimary || {}).ContactPerson" style = "margin-bottom: 5px;">
+                    <div v-if="project.metadata.contactinformation.personprimary?.contactperson || project.metadata.contactinformation.personprimary?.ContactPerson" style = "margin-bottom: 5px;">
                       <i style = "margin-right: 3px;" class = "fas fa-user-tie" aria-hidden = "true"></i>
                       <b hidden>{{ $t('Person') }}</b>
-                      {{ (project.metadata.contactinformation.personprimary || {}).contactperson || (project.metadata.contactinformation.personprimary || {}).ContactPerson }}
+                      {{ project.metadata.contactinformation.personprimary?.contactperson || project.metadata.contactinformation.personprimary?.ContactPerson }}
                     </div>
 
                     <!-- CONTACT ORGANIZATION -->
-                    <div v-if="(project.metadata.contactinformation.personprimary || {}).contactorganization || (project.metadata.contactinformation.personprimary || {}).ContactOrganization" style = "margin-bottom: 5px;">
+                    <div v-if="project.metadata.contactinformation.personprimary?.contactorganization || project.metadata.contactinformation.personprimary?.ContactOrganization" style = "margin-bottom: 5px;">
                       <i style = "margin-right: 3px;" class = "fa fa-building" aria-hidden = "true"></i>
                       <b hidden>{{ $t('Organization') }}</b>
-                      {{ (project.metadata.contactinformation.personprimary || {}).contactorganization || (project.metadata.contactinformation.personprimary || {}).ContactOrganization }}
+                      {{ project.metadata.contactinformation.personprimary?.contactorganization || project.metadata.contactinformation.personprimary?.ContactOrganization }}
                     </div>
 
                     <!-- CONTACT ROLE -->
-                    <div v-if="(project.metadata.contactinformation.personprimary || {}).contactposition || (project.metadata.contactinformation.personprimary || {}).ContactPosition" style = "margin-bottom: 5px;">
+                    <div v-if="project.metadata.contactinformation.personprimary?.contactposition || project.metadata.contactinformation.personprimary?.ContactPosition" style = "margin-bottom: 5px;">
                       <i style = "margin-right: 3px;" class = "fas fa-sitemap" aria-hidden = "true"></i>
                       <b hidden>{{ $t('Role') }}</b>
-                      {{ (project.metadata.contactinformation.personprimary || {}).contactposition || (project.metadata.contactinformation.personprimary || {}).ContactPosition }}
+                      {{ project.metadata.contactinformation.personprimary?.contactposition || project.metadata.contactinformation.personprimary?.ContactPosition }}
                     </div>
 
                     <!-- CONTACT EMAIL -->
@@ -200,6 +200,15 @@
                   <td class = "col-sm-10 value">
                     <i class="fas fa-layer-group" style="margin-right: 3px;"></i>
                     <a :href = "project.metadata.wfs3_url" target="_blank" :title="layers.filter(l => l.isWfsActive()).map(l => l.getName()).join('<br>')">{{ project.metadata.wfs3_url }} </a>
+                  </td> 
+                </tr>
+
+                <!-- PROJECT WCS (URL) -->
+                <tr v-if  = "project.metadata.wcs_url">
+                  <td class = "col-sm-2 label">{{ $t('WCS') }}</td>
+                  <td class = "col-sm-10 value">
+                    <i class="fas fa-layer-group" style="margin-right: 3px;"></i>
+                    <a :href = "project.metadata.wcs_url" target="_blank" :title="layers.filter(l => l.isWcsActive()).map(l => l.getName()).join('<br>')">{{ project.metadata.wcs_url }} </a>
                   </td> 
                 </tr>
 
@@ -439,7 +448,7 @@
           <div id = "metadata_legend" class = "tab-pane">
             <b style="display: block;">{{ $t('legend').toUpperCase() }}</b> 
               <div v-for = "url in legendurls" :key = "url.url">
-                <bar-loader :loading = "url.loading"/>
+                <div v-if = "url.loading" class = "bar-loader" style = "border: 0"></div>
                 <img
                   :src       = "getLegendUrl(url.url)"
                   loading    = "lazy"
@@ -559,19 +568,17 @@
     name: "modal-metadata",
 
     data() {
+      // get all layers with no geometry or with a valid EPSG code.
+      const layers  = ApplicationState.project.getLayers().filter(l => 'NoGeometry' === l.getGeometryType() || l.config.crs?.epsg);
       const project = ApplicationState.project.getState();
-      const layers  = Object.values(ApplicationState.layers).flatMap(s => s.showOnCatalog() ? s : [])
-        .flatMap(s => s.showOnCatalog() ? s.getLayers() : [])
-        // In case of layers that has geometry and no epsg, filter according to filter of project layers
-        .filter(l => 'NoGeometry' === l.getGeometryType() || (l.config.crs && l.config.crs.epsg));
 
       // @since 4.1.0 set WMS URL if not set by QGIS project
       if (!project.metadata.wms_url) {
         project.metadata.wms_url = `${project.WMSUrl}?service=WMS&version=1.3.0&request=GetCapabilities`;
       } 
 
-      // @since 4.1.0 set WMTS URL if not set by QGIS project
-      if (!project.metadata.wmts_url) {
+      // @since 4.1.0 set WMTS URL if not set by QGIS project (and some layer has WMTS capability)
+      if (!project.metadata.wmts_url && layers.some(l => l?.state?.ows?.includes?.('WMTS'))) {
         project.metadata.wmts_url = `${project.WMSUrl}?service=WMTS&version=1.3.0&request=GetCapabilities`;
       } 
 
@@ -580,6 +587,11 @@
       if (wfs_layer) {
         project.metadata.wfs_url  = `${project.WMSUrl}?service=WFS&version=1.3.0&request=GetCapabilities`;
         project.metadata.wfs3_url = `${project.WMSUrl}wfs3/`;
+      }
+      //@since 4.2.0 check if exist a layer with wcs capability
+      const wcs_layer = layers.find(l => l.isWcsActive?.());
+      if (wcs_layer) {
+        project.metadata.wcs_url = `${project.WMSUrl}?service=WCS&version=1.0.0&request=GetCapabilities`;
       }
 
       const version = window.initConfig.version.split('-')[0].split('.');
@@ -612,7 +624,7 @@
       getLegendUrlById(id) {
         try {
           const layer = getCatalogLayerById(id);
-          const url = new URL(layer.getLegendUrl(window.initConfig?.layout?.legend, { all: true }));
+          const url = new URL(layer.getLegendUrl({ all: true }));
           url.searchParams.set('STYLES', layer.getCurrentStyle()?.name || '');
           // force black color for text
           if ('true' === url.searchParams.get('TRANSPARENT') && 'white' === url.searchParams.get('ITEMFONTCOLOR')) {

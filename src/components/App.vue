@@ -1,5 +1,5 @@
 <!--
-  @file
+  @file Root application shell and primary navigation.
   @since v3.7
 -->
 
@@ -90,6 +90,7 @@
               <!-- LOGIN URL -->
               <a
                 v-if         = "!user"
+                href         = "#"
                 :src         = "login_url"
                 :data-toggle = "has_iframe_login ? 'modal'        : undefined"
                 :data-target = "has_iframe_login ? '#modal-login' : undefined"
@@ -118,9 +119,10 @@
 
               <!-- LOGOUT URL -->
               <a
-                v-if  = "user && user.logout_url"
-                :href = "user.logout_url"
-                class = "nav-logout btn btn-default btn-flat skin-color"
+                v-if                = "user && user.logout_url"
+                href                = "#"
+                @click.prevent.stop = "logout(user.logout_url)"
+                class               = "nav-logout btn btn-default btn-flat skin-color"
               >
                 <b>{{ $t('Logout') }}</b><i class = "fas fa-sign-out-alt" aria-hidden = "true"></i>
               </a>
@@ -132,6 +134,15 @@
                 class  = "nav-embedmap btn btn-default btn-flat skin-color"
               >
                 <b>{{ $t('Embed map') }}</b><i class = "fa fa-share-alt" aria-hidden = "true"></i>
+              </a>
+
+              <!-- MAP SETTINGS -->
+              <a
+                href         = "#"
+                @click.prevent = "showAccessibility"
+                class        = "nav-map-settings btn btn-default btn-flat skin-color"
+              >
+                <b>{{ $t('Accessibility') }}</b><i class = "fas fa-universal-access" aria-hidden = "true"></i>
               </a>
 
               <!-- CHANGE MAP -->
@@ -232,11 +243,12 @@
             ></i>
           </button>
           <button
-            type           = "button"
-            @click         = "ApplicationState.sidebar.btn_close && closeAllPanels()"
-            v-t-tooltip    = "ApplicationState.sidebar.tooltip_close || 'close'"
-            data-placement = "right"
-            class          = "btn btn-outline"
+            type             = "button"
+            @click           = "ApplicationState.sidebar.btn_close && closeAllPanels()"
+            :title           = "ApplicationState.sidebar.tooltip_close || 'close'"
+            :data-i18n-title = "ApplicationState.sidebar.tooltip_close || 'close'"
+            data-placement   = "right"
+            class            = "btn btn-outline"
           >
             <i
               :style      = "{ opacity: ApplicationState.sidebar.btn_close ? '1' : '0.7', cursor: ApplicationState.sidebar.btn_close ? 'pointer' : 'not-allowed' }"
@@ -253,12 +265,15 @@
       </div>
 
       <ul
-        id       = "g3w-menu"
-        :hidden  = "!showmainpanel"
-        class    = "sidebar-menu"
-        @click   = "toggleSidebarItem"
-        role     = "menu"
-        tabindex = "0"
+        id             = "g3w-menu"
+        :hidden        = "!showmainpanel"
+        class          = "sidebar-menu"
+        :class         = "{ 'has-panel': panels.length > 0 }"
+        @click.capture         = "rememberSidebarItem"
+        @keydown.enter.capture = "rememberSidebarItem"
+        @click         = "toggleSidebarItem"
+        role           = "menu"
+        tabindex       = "0"
       >
 
       <li id = "legend" class = "sidebar-item">
@@ -287,9 +302,9 @@
       </li>
 
       <!-- THEME SELECTOR -->
-      <li id = "themes" class = "sidebar-item" v-show="ApplicationState.sidebar.open">
+      <li id = "themes" class = "sidebar-item" v-show = "ApplicationState.sidebar.open">
         <!-- whether at least one TOC layer is visible on toc -->
-        <template v-if = "ApplicationState.catalog.layerstrees.length && ApplicationState.catalog.layerstrees[0].tree[0].toc" >
+        <template v-if = "ApplicationState.project.state.layerstree[0].nodes.length" >
           <a
             href        = "#"
             style       = "display: flex; flex-wrap: wrap; align-items: center;"
@@ -438,19 +453,14 @@
         </a>
 
         <!-- LAYER TREES -->
-        <ul
-          v-for = "root in ApplicationState.catalog.layerstrees"
-          :key  = "root.storeid"
-          class = "tree-root"
-        >
+        <ul class = "tree-root">
           <catalog-tree
-            v-for                      = "tree in root.tree"
+            v-for                      = "tree in ApplicationState.project.state.layerstree"
             :key                       = "tree.id"
             :layerstree                = "tree"
             :root                      = "true"
             :legendplace               = "ApplicationState.project.state.legend_position || 'tab'"
             :parent_mutually_exclusive = "false"
-            :storeid                   = "root.storeid"
           />
         </ul>
 
@@ -530,7 +540,6 @@
           text-align: center;
           color: #fff;
           border-top: 2px solid var(--skin-color);
-          margin: 0 3px;
           justify-content: space-around;
         "
       >
@@ -557,7 +566,6 @@
       <a
         href           = "#"
         class          = "sidebar-aside-toggle"
-        style          = "z-index: 2"
         @click.prevent = "toggleSidebar"
         role           = "button"
         title          = "Sidebar menu"
@@ -567,296 +575,227 @@
     </aside>
 
     <!-- MAIN (content) -->
-    <div
-      class  = "content-wrapper"
-      :style = "{ paddingTop: ApplicationState.iframe ? 0 : null }"
-    > 
-      <bar-loader style = "position: absolute; z-index: 1;" :loading = "state.content.loading && 0 === state.contentsdata.length"/>
-      <transition name = "fade" :duration = "{ enter: 500, leave: 500 }">
-        <user-message
-          v-if               = "usermessage.show"
-          @close-usermessage = "closeUserMessage"
-          :title             = "usermessage.title"
-          :subtitle          = "usermessage.subtitle"
-          :id                = "usermessage.id"
-          :message           = "usermessage.message"
-          :closable          = "usermessage.closable"
-          :textMessage       = "usermessage.textMessage"
-          :icon-class        = "usermessage.iconClass"
-        >
-          <template v-if = "usermessage.hooks.header" slot = "header"><component :is = "usermessage.hooks.header" /></template>
-          <template v-if = "usermessage.hooks.body"   slot = "body"><component   :is = "usermessage.hooks.body" /></template>
-          <template v-if = "usermessage.hooks.footer" slot = "footer"><component :is = "usermessage.hooks.footer" /></template>
-        </user-message>
-      </transition>
+    <div v-if = "state.content.loading && 0 === state.contentsdata.length" class = "bar-loader" style = "border: 0; position: absolute; z-index: 1;"></div>
+    
+    <div id = "map" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDrop" @dragleave.prevent = "onDrop" @dragover.prevent>
 
-      <div
-        id     = "g3w-view-map"
-        :class = "`split-${state.split}`"
-        class  = "g3w-view map"
-        :style = "styles.map"
-      >
-
-        <div
-          v-show          = "has_panel"
-          id              = "resize-map-and-content"
-          @mousedown.stop = "onResize"
-          :class       = "`split-${state.split}`"
-        ></div>
-
-        <div id = "application-notifications">
-          <!-- OFFLINE -->
-          <div :class = "{ 'g3w-hide': ApplicationState.online }" style = "color: #999">
-            <i class = "fas fa-wifi" aria-hidden = "true"></i>
-            <b style = "font-size: 0.4em">offline</b>
-          </div>
-          <!-- DOWNLOAD -->
-          <div :class = "{ 'skin-color': true, 'g3w-hide': !ApplicationState.download }">
-            <bar-loader :loading = "true" />
-            <i style = "padding:3px" class = "fas fa-download" aria-hidden = "true"></i>
-            <b style = "font-size: 0.35em">download</b>
-          </div>
-          <!-- PLUGINS -->
-          <div :class = "{ 'g3w-hide': 0 === ApplicationState.plugins.length }" style = "color: #994b10">
-            <bar-loader :loading = "true" />
-            <i class = "fas fa-cogs" aria-hidden = "true"></i>
-            <b style = "font-size: 0.4em">plugins</b>
-          </div>
-        </div>
-
-        <!-- ORIGINAL SOURCE: src/components/Map.vue -->
-        <div id = "g3w-maps">
-
-          <div
-            v-for = "hidemap in ApplicationState.hidemaps"
-            :key  = "hidemap.id"
-            :id   = "hidemap.id"
-            class = "g3w-map hidemap"
-          ></div>
-
-          <div :id = "GUI.target" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDrop" @dragleave.prevent = "onDrop" @dragover.prevent>
-
-            <div class = "drop-area" hidden>
-              Upload Files
-            </div>
-
-            <!-- COMMON MAP CONTROLS (zoom, querybypolygon, geoscreeenshot, ...) -->
-            <div
-              ref   = "g3w-map-controls"
-              class = "g3w-map-controls rv"
-              style = "display: flex"
-            ></div>
-
-            <!-- FIXME: add description -->
-            <div
-              v-if   = "ApplicationState.map_info"
-              ref    = "g3w-map-info"
-              id     = "g3w-map-info"
-              :style = "ApplicationState.map_style"
-            >
-              {{ApplicationState.map_info}}
-            </div>
-
-            <!-- DIV that will contain marker on map -->
-            <div style = "display: none;"><div id = "marker"></div></div>
-
-            <!-- @since 3.8.0   -->
-            <div class = "g3w-map-controls-left-bottom"></div>
-
-          </div>
-
-          <!-- Footer (bottom part) where scale and other component can be set -->
-          <!-- ORIGINAL SOURCE: src/components/MapFooter.vue@v3.10.4 -->
-          <!-- ORIGINAL SOURCE: src/components/MapFooterLeft.vue@v3.10.4 -->
-          <!-- ORIGINAL SOURCE: src/components/MapFooterRight.vue@v3.10.4 -->
-          <div id = "map_footer" class = "skin-border-color">
-
-            <!-- MAP CREDITS -->
-            <div
-              id    = "map_footer_left"
-              style = "display: flex;"
-            >
-              <a
-                href   = "https://g3wsuite.it/"
-                style  = "margin-left: 5px; align-self: center;"
-                target = "_blank"
-                :title = "version"
-              >
-                <img
-                  height = "15"
-                  src    = "/static/client/images/g3wsuite_logo.png"
-                  alt    = ""
-                />
-                <span hidden>{{ version }}</span>
-              </a>
-            </div>
-
-            <div
-              id    = "map_footer_right"
-              style ="display: flex;"
-            >
-
-              <!-- MOUSE POSITION -->
-              <div
-                v-show = "mouse.visible"
-                id     = "mouse-position-control"
-              ></div>
-
-              <!-- SWITCH COORDINATES  -->
-              <button
-                v-if           = "mouse.visible && mouse.switch_icon && !isMobile()"
-                type           = "button"
-                class          = "btn"
-                :title         = "mouse.tooltip"
-                data-placement = "top"
-                @click.stop    = "switchMapsCoordinateTo4326"
-                style          = "border-radius: 0;"
-              >
-                <i aria-hidden="true" class = "fas fa-mouse"></i>
-                <span hidden>{{ $t(mouse.tooltip) }}</span>
-              </button>
-
-              <button
-                type           = "button"
-                class          = "btn"
-                title          = "Copy share URL"
-                data-placement = "top"
-                @click.stop    = "showEmbedModal"
-                style          = "border-radius: 0;"
-              >
-                <i aria-hidden="true" class = "fa fa-share-alt"></i>
-                <span hidden>{{ $t('Copy share URL') }}</span>
-              </button>
-
-              <!-- SCALE CONTROL -->
-              <div id = "scale-control"></div>
-
-              <div
-                v-if = "showmapunits"
-                id   = "scale-line-units"
-              >
-                <select
-                  style   = "padding: 5px 2px; font-weight: bold; border:0; cursor: pointer"
-                  v-model = "ApplicationState.map_unit"
-                >
-                  <option
-                    v-for     = "unit in state.mapunits"
-                    :value    = "unit"
-                    v-t       = "`scaleline_units.${unit}`"
-                    :selected = "ApplicationState.map_unit === unit"
-                    style     = "font-weight: bold"
-                  ></option>
-                </select>
-
-              </div>
-
-            </div>
-          </div>
-
-        </div>
-
+      <div class = "drop-area" hidden>
+        Upload Files
       </div>
-      <div
-        id         = "g3w-view-content"
-        :class     = "`split-${state.split}`"
-        class      = "g3w-view content"
-        :style     = "styles.content"
-        v-disabled = "state.content.disabled"
-      >
-        <section
-          v-if  = "breadcrumb.length > 1"
-          :ref  = "breadcrumb"
-          class = "content_breadcrumb"
-        >
-          <span
-            v-for = "(crumb, index) in breadcrumb"
-            :key  = "crumb.title"
-          >
-            <span
-              class  = "skin-color-dark"
-              :style = "{fontWeight: isNotLastCrumb(index) ? 'bold' : 'normal'}"
-              v-t    = "crumb.text ? null : crumb.title"
-            >
-              <span v-if = "crumb.text"> {{ crumb.title }} </span>
-            </span>
-            <span
-              v-if  = "isNotLastCrumb(index)"
-              style = "font-weight: bold; margin: 3px 0"
-            >/</span>
-          </span>
-        </section>
-        <div
-          v-if  = "(showtitle && contentTitle) || previousTitle || state.content.closable"
-          class = "close-panel-block"
-          style = "display: flex; justify-content: space-between"
-        >
-          <div
-            v-if  = "previousTitle"
-            class = "g3w_contents_back g3w-long-text"
-          >
-            <button
-              type        = "button"
-              @click.stop = "gotoPreviousContent()"
-              class       = "action-button"
-              :class      = "backOrBackTo"
-              :disabled   = "'back' === backOrBackTo"
-            >
-              <i aria-hidden = "true" class = "fas fa-chevron-circle-left"></i>
-              <span v-t="backOrBackTo"></span>
-              <span v-if = "'back' !== backOrBackTo && !updatePreviousTitle" v-t = "previousTitle"></span>
-            </button>
-          </div>
-          <div
-            v-if   = "!previousTitle && showtitle && contentTitle"
-            class  = "panel-title"
-            :style = "[state.content.style.title]"
-            :class = "{'mobile': isMobile()}"
-          >
-            <b id = "contenttitle">
-              <span v-t = "contentTitle.text ? null : contentTitle.title">
-                <span v-if = "contentTitle.text ">{{ contentTitle.title }}</span>
-              </span>
-              <span v-t = "contentTitle.post_title"></span>
-            </b>
-          </div>
-          <div
-            class = "g3-content-header-action-tools"
-            style = "display: flex; align-items: center; gap: .5ch; padding: 0 .5ch;"
-          >
-            <component v-for = "tool in state.content.headertools" :is = "tool"/>
-            <button
-              v-if           = "undefined !== state.split"
-              type           = "button"
-              :class         = "$fa(`resize-${state.split}`)"
-              title          = "Enlarge / Reduce"
-              data-placement = "bottom"
-              style          = "margin-right: 3px;"
-              class          = "action-button action-button-resize skin-color-dark"
-              @click         = "resizeFull"
-            ></button>
-            <button
-              type           = "button"
-              style          = "scale:.9;"
-              :style         = "{ transform: 'h' === state.split ? 'rotate(134deg)' : 'rotate(44deg)'}"
-              :title         = "`Dock to ${'h' === this.state.split ? 'Bottom' : 'Right'}`"
-              data-placement = "bottom"
-              class          = "action-button action-button-dock skin-color-dark fa fa-external-link-alt"
-              @click         = "splitContent"
-            ></button>
-            <button
-              v-if           = "state.content.closable"
-              type           = "button"
-              @click         = "closeContent"
-              title          = "close"
-              data-placement = "bottom"
-              :class         = "{'mobile': isMobile()}"
-              class          = "action-button action-button-close skin-color-dark fas fa-times"
-            ></button>
-          </div>
+
+      <div id = "aria-live" role="status" aria-live="polite">
+        <!-- OFFLINE -->
+        <div :class = "{ 'g3w-hide': ApplicationState.online }" style = "color: #999">
+          <i class = "fas fa-wifi" aria-hidden = "true"></i>
+          <b style = "font-size: 0.4em">offline</b>
         </div>
-        <bar-loader :loading = "state.content.loading"/>
+        <!-- DOWNLOAD -->
+        <div :class = "{ 'skin-color': true, 'g3w-hide': !ApplicationState.download }">
+          <div class = "bar-loader" style = "border: 0" aria-label="downloading"></div>
+          <i style = "padding:3px" class = "fas fa-download" aria-hidden = "true"></i>
+          <b style = "font-size: 0.35em">download</b>
+        </div>
+        <!-- PLUGINS -->
+        <div :class = "{ 'g3w-hide': 0 === ApplicationState.plugins.length }" style = "color: #994b10">
+          <div class = "bar-loader" style = "border: 0" aria-label="loading plugins"></div>
+          <i class = "fas fa-cogs" aria-hidden = "true"></i>
+          <b style = "font-size: 0.4em">plugins</b>
+        </div>
       </div>
+
+      <!-- COMMON MAP CONTROLS (zoom, querybypolygon, geoscreeenshot, ...) -->
+      <div
+        ref   = "g3w-map-controls"
+        class = "g3w-map-controls rv"
+        style = "display: flex"
+      ></div>
+
+      <!-- FIXME: add description -->
+      <div
+        v-if   = "ApplicationState.map_info"
+        ref    = "g3w-map-info"
+        id     = "g3w-map-info"
+        :style = "ApplicationState.map_style"
+      >
+        {{ApplicationState.map_info}}
+      </div>
+
+      <!-- DIV that will contain marker on map -->
+      <div style = "display: none;"><div id = "marker"></div></div>
+
+      <!-- @since 3.8.0   -->
+      <div class = "g3w-map-controls-left-bottom"></div>
+
     </div>
+
+    <!-- Footer (bottom part) where scale and other component can be set -->
+    <div id = "map_footer">
+
+      <!-- MAP CREDITS -->
+      <a
+        href   = "https://g3wsuite.it/"
+        style  = "margin-left: 5px; align-self: center;"
+        target = "_blank"
+        :title = "version"
+      >
+        <img
+          height = "15"
+          src    = "/static/client/images/g3wsuite_logo.png"
+          alt    = ""
+        />
+        <span hidden>{{ version }}</span>
+      </a>
+
+      <div id="attribution-control"></div>
+
+      <div style="margin-right: auto;"></div>
+
+      <!-- MOUSE POSITION -->
+      <div
+        v-show = "mouse.visible"
+        id     = "mouse-position-control"
+      ></div>
+
+      <!-- SWITCH COORDINATES  -->
+      <button
+        v-if           = "mouse.visible && mouse.switch_icon && !isMobile()"
+        type           = "button"
+        class          = "btn"
+        :title         = "mouse.tooltip"
+        data-placement = "top"
+        @click.stop    = "switchMapsCoordinateTo4326"
+        style          = "border-radius: 0;"
+      >
+        <i aria-hidden="true" class = "fas fa-mouse"></i>
+        <span hidden>{{ $t(mouse.tooltip) }}</span>
+      </button>
+
+      <button
+        type           = "button"
+        class          = "btn"
+        title          = "Copy share URL"
+        data-placement = "top"
+        @click.stop    = "showEmbedModal"
+        style          = "border-radius: 0;"
+      >
+        <i aria-hidden="true" class = "fa fa-share-alt"></i>
+        <span hidden>{{ $t('Copy share URL') }}</span>
+      </button>
+
+      <!-- SCALE CONTROL -->
+      <div id = "scale-control"></div>
+
+      <div
+        v-if = "showmapunits"
+        id   = "scale-line-units"
+      >
+        <select
+          style   = "padding: 5px 2px; font-weight: bold; border:0; cursor: pointer"
+          v-model = "ApplicationState.map_unit"
+        >
+          <option
+            v-for     = "unit in state.mapunits"
+            :value    = "unit"
+            v-t       = "`scaleline_units.${unit}`"
+            :selected = "ApplicationState.map_unit === unit"
+            style     = "font-weight: bold"
+          ></option>
+        </select>
+
+      </div>
+
+    </div>
+
+    <div
+      id         = "g3w-content"
+      :class     = "`split-${state.split}`"
+      class      = "g3w-content"
+      :style     = "styles.content"
+      v-disabled = "state.content.disabled"
+      hidden
+    >
+      <div
+        v-show          = "has_panel"
+        id              = "content-resizer"
+        @mousedown.stop = "onResize"
+        :class          = "`split-${state.split}`"
+      ></div>
+      <nav
+        v-if       = "breadcrumb.length > 1"
+        class      = "content_breadcrumb"
+        aria-label = "breadcrumb"
+      >
+        <ul>
+          <li v-for = "(crumb, index) in breadcrumb" :key = "crumb">
+            <button
+              type          = "button"
+              :aria-current = "index === breadcrumb.length - 1 ? 'page' : undefined"
+              @click.stop   = "popContent(breadcrumb.length - index -1)"
+            >{{ $t(crumb || '') }}</button>
+          </li>
+        </ul>
+      </nav>
+      <div
+        v-if  = "(showtitle && contentTitle) || previousTitle || state.content.closable"
+        class = "close-panel-block"
+        style = "display: flex; justify-content: space-between"
+      >
+        <button
+          v-if        = "previousTitle"
+          type        = "button"
+          @click.stop = "popContent(1)"
+          class       = "action-button action-button-back"
+          style       = "font-size: 0.8em;"
+        >
+          <i aria-hidden = "true" class = "fas fa-chevron-circle-left"></i>
+          <b>{{ $t('back') }}</b>
+        </button>
+        <div
+          v-if   = "!previousTitle && showtitle && contentTitle"
+          class  = "panel-title"
+        >
+          <b>{{ [(contentTitle.text ? contentTitle.title || '' : $t(contentTitle.title || '')), $t(contentTitle.post_title || '')].filter(Boolean).join(' ') }}</b>
+        </div>
+        <div
+          class = "g3-content-header-action-tools"
+          style = "display: flex; align-items: center; gap: .5ch; padding: 0 .5ch;"
+        >
+          <component v-for = "tool in state.content.headertools" :is = "tool"/>
+          <button
+            v-if           = "undefined !== state.split"
+            type           = "button"
+            :class         = "$fa(`resize-${state.split}`)"
+            title          = "Enlarge / Reduce"
+            data-placement = "bottom"
+            style          = "margin-right: 3px;"
+            class          = "action-button action-button-resize skin-color-dark"
+            @click         = "resizeFull"
+          ></button>
+          <button
+            type             = "button"
+            style            = "scale:.9;"
+            :style           = "{ transform: 'h' === state.split ? 'rotate(134deg)' : 'rotate(44deg)'}"
+            :data-i18n-title = "'h' === state.split ? 'Dock to Bottom' : 'Dock to Right'"
+            data-placement   = "bottom"
+            class            = "action-button action-button-dock skin-color-dark fa fa-external-link-alt"
+            @click           = "splitContent"
+          ></button>
+          <button
+            v-if           = "state.content.closable"
+            type           = "button"
+            @click         = "closeContent"
+            title          = "close"
+            data-placement = "bottom"
+            class          = "action-button action-button-close skin-color-dark fas fa-times"
+          ></button>
+        </div>
+      </div>
+      <div v-if = "state.content.loading" class = "bar-loader" style = "border: 0"></div>
+    </div>
+
+    <!-- BACKOMP: for v4.1.x -->
+    <div class = "content-wrapper"></div>
+
 
     <context-menu />
 
@@ -882,6 +821,7 @@
     <modal-addlayer />
     <modal-changemap />
     <modal-metadata />
+    <modal-accessibility />
 
   </div>
 </template>
@@ -896,12 +836,12 @@ import { waitFor }             from 'utils/waitFor';
 import { XHR }                 from 'utils/XHR';
 import { getCatalogLayerById } from 'utils/getCatalogLayerById';
 
-import userMessage             from 'components/UserMessage.vue';
 import ContextMenu             from 'components/ContextMenu.vue';
 import ModalLogin              from 'components/ModalLogin.vue';
 import ModalAddlayer           from 'components/ModalAddLayer.vue';
 import ModalChangemap          from 'components/ModalChangeMap.vue';
 import ModalMetadata           from 'components/ModalMetadata.vue';
+import ModalAccessibility      from 'components/ModalAccessibility.vue';
 import CatalogTree             from 'components/CatalogTree.vue';
 import { gettext as _ }        from 'g3w-i18n';
 
@@ -917,7 +857,6 @@ export default {
       GUI,
       ApplicationState,
       language:              null,
-      updatePreviousTitle:   false,
       custom_links:          (window.initConfig.header_custom_links || []).concat(ApplicationState.navbaritems).filter(Boolean).map(l => Object.assign(l, { id: l.id || getUniqueDomId() })),
       mouse: {
         visible:     true,
@@ -938,12 +877,12 @@ export default {
   },
 
   components: {
-    userMessage,
     ContextMenu,
     ModalLogin,
     ModalAddlayer,
     ModalChangemap,
     ModalMetadata,
+    ModalAccessibility,
     CatalogTree,
   },
 
@@ -991,7 +930,7 @@ export default {
      * @since 4.1.0
      */
     has_related_maps() {
-      return window.initConfig.macrogroups.length + window.initConfig.groups.length + window.initConfig.projects.length > 1;
+      return (window.initConfig.macrogroups.length + window.initConfig.groups.length + window.initConfig.projects.length) > 1;
     },
 
     main_title() {
@@ -1001,60 +940,44 @@ export default {
     },
 
     breadcrumb() {
-      return this.state.content.contentsdata.filter(c => c.options.crumb).map(c => c.options.crumb);
+      return this.state.content.contentsdata.filter(cd => cd?.options?.title).map(cd => [cd.options.title, cd.options.post_title].filter(Boolean).flat().join(' ')).flat();
     },
 
     has_panel() {
       return this.state.content.contentsdata.length > 0;
     },
 
-    usermessage() {
-      return this.state.usermessage;
-    },
-
     showtitle() {
       if (this.state.content.contentsdata.length > 0) {
         const options = this.state.content.contentsdata.at(-1).options;
-        if ( [true, false].includes(options.showtitle) ) { return options.showtitle }
+        if ( [true, false].includes(options.showtitle) ) {
+          return options.showtitle 
+        }
       }
       return true;
     },
 
     styles() {
       return {
-        map: {
-          width:         `${this.state.map.sizes.width}px`,
-          height:        `${this.state.map.sizes.height}px`,
-        },
         content: {
-          width:         `${this.state.content.sizes.width}px`,
-          height:        `${this.state.content.sizes.height}px`,
+          width:  `${this.state.content.sizes.width}px`,
+          height: `${this.state.content.sizes.height}px`,
         },
       }
     },
 
     contentTitle() {
-      if (this.state.content.contentsdata.length) {
-        const { title, post_title, text = false } = this.state.content.contentsdata.at(-1).options;
-        return { title, post_title, text };
+      if (this.state.content.contentsdata.length > 0) {
+        return this.state.content.contentsdata.at(-1).options;
       }
-    },
-
-    backOrBackTo() {
-      return (this.state.content.contentsdata.length > 1 && this.state.content.showgoback)
-        ? !(this.state.content.contentsdata.at(-2).options.title)
-          ? 'back'
-          : 'backto'
-        : false;
     },
 
     previousTitle() {
       const title = (this.state.content.contentsdata.length > 1 && this.state.content.showgoback)
-        ? this.state.content.contentsdata.at(-2).options.title
+        //In case of no set title (ex. show form of feature - relation), show previous title
+        ? this.state.content.contentsdata.at(-2).options.title || this.state.content.contentsdata.at(-3)?.options?.title?.[1]
         : null;
-      this.updatePreviousTitle = true;
-      this.$nextTick(() => this.updatePreviousTitle = false);
-      return title;
+      return Array.isArray(title) ? title[1]: title;
     },
 
     title() {
@@ -1070,19 +993,20 @@ export default {
     },
 
     showmainpanel() {
-      return ApplicationState.sidebar.components.length > 0 && !this.panels.length;
+      // An open panel replaces the expanded menu, but keeps its collapsed icons available.
+      return ApplicationState.sidebar.components.length > 0 && (!this.panels.length || !ApplicationState.sidebar.open);
     },
 
     componentname() {
-      return ApplicationState.sidebar.components.length ? ApplicationState.sidebar.components.slice(-1)[0].getTitle(): '';
+      return ApplicationState.sidebar.components.length > 0 ? ApplicationState.sidebar.components.slice(-1)[0].getTitle(): '';
     },
 
     panelname() {
-      return this.panels.length ? this.panels.slice(-1)[0].content.getTitle() : '';
+      return this.panels.length > 0 ? this.panels.slice(-1)[0].content.getTitle() : '';
     },
 
     version() {
-      return 'Powered by G3W-SUITE ' + initConfig.version;
+      return `Powered by G3W-SUITE ${initConfig.version}`;
     },
 
     showmapunits() {
@@ -1097,12 +1021,31 @@ export default {
     },
 
     custom_theme_invalid() {
-      return this.custom_theme_input && this.ApplicationState.project.state.map_themes.project.concat(this.ApplicationState.project.state.map_themes.custom).find(({ theme }) => theme === this.custom_theme_input.trim());
+      return this.custom_theme_input && this.ApplicationState.project.state.map_themes.project.concat(this.ApplicationState.project.state.map_themes.custom).find(({ theme }) => this.custom_theme_input.trim() === theme);
     },
 
   },
 
   methods: {
+
+    /**
+     * @since 4.2.0 https://github.com/g3w-suite/g3w-client/issues/1007
+     * @param url 
+     */
+    async logout(url) {
+      try {
+        const response = await fetch(url, {
+          method:  'POST',
+          headers: { 'X-CSRFToken': GUI.getCookie('csrftoken') },
+        });
+        if (!response.ok) {
+          throw new Error(`Logout request failed: HTTP ${response.status}`);
+        }
+        window.location.reload();
+      } catch(e) {
+        console.error('Logout failed:', e);
+      }
+    },
 
     /**
      * @since 3.11.0
@@ -1112,27 +1055,31 @@ export default {
         e.preventDefault();
         return item.onclick();
       }
+
       if (!['modal', 'metadata'].includes(item.type)) {
         return;
       }
+
       e.preventDefault();
       if (item.target && 'modal' === item.type && document.querySelector(item.target)) {
         return $(item.target).modal('show');
       }
+
       if (item.target && 'metadata' === item.type && document.querySelector('#modal-metadata')) {
         $('#modal-metadata').modal('show');
-        document.querySelector('#modal-metadata a[href="' + item.target + '"]').click();
+        document.querySelector(`#modal-metadata a[href="${ item.target }"]`).click();
         return;
       }
+      
       document.body.insertAdjacentHTML('beforeend', /* html */`
-        <div id = "custom_modal" class = "modal fade" tabindex="-1">
+        <div id = "custom_modal" class = "modal fade" tabindex = "-1">
           <div class = "modal-dialog">
-            <div class  = "modal-content">${ item.content }</div>
+            <div class = "modal-content">${ item.content }</div>
           </div>
         </div>
       `);
       $('#custom_modal').modal('show');
-      $('#custom_modal').on('hidden.bs.modal', () => document.querySelector('#custom_modal')?.remove());
+      $('#custom_modal').on('hidden.bs.modal', () => document.querySelector('#custom_modal')?.remove?.());
     },
 
     async showEmbedModal() {
@@ -1160,28 +1107,41 @@ export default {
       $('#modal-changemap').modal('show');
     },
 
+    showAccessibility() {
+      $('#modal-accessibility').modal('show');
+    },
+
     isNotLastCrumb(index) {
-      return index < this.breadcrumb.length - 1;
+      return index < (this.breadcrumb.length - 1);
     },
 
     closeContent() {
       GUI.closeContent();
     },
 
-    gotoPreviousContent() {
-      GUI.popContent();
-    },
-
-    closeUserMessage() {
-      GUI.closeUserMessage();
+    async popContent(size = 1) {
+      // remove multiple elements from stack
+      if (typeof size === 'number' && !isNaN(size) && size > 0) {
+        while (size > 0) {
+          await GUI.popContent();
+          size--;
+        }
+      }
     },
 
     async onResize(e) {
-      const sidebar = document.getElementById('g3w-view-content');
+      const sidebar    = document.querySelector('#g3w-content');
+      const map_footer = document.querySelector('#map_footer');
+
       const panel   = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
       let rect, dx, dy;
 
       this.state.content.disabled = true;
+
+      // drag to exit "full-size" mode
+      sidebar.classList.remove('full-size');
+      panel.width_100 = false;
+      panel.height_100 = false;
 
       const mousemove = e => {
         e.preventDefault();
@@ -1202,8 +1162,8 @@ export default {
           Math.round(((rect.height -dy) / wrapper.clientHeight) * 100),
         ), 90);
 
-        const viewW = document.querySelector('#app').getBoundingClientRect().width - document.querySelector('.main-sidebar').getBoundingClientRect().width - document.querySelector('.main-sidebar').getBoundingClientRect().left - window.scrollX;
-        const viewH = window.innerHeight - document.querySelector('.navbar').offsetHeight;
+        const W = wrapper.getBoundingClientRect().width || window.innerWidth;
+        const H = window.innerHeight - document.querySelector('.navbar').offsetHeight;
 
         const h_split = 'h' === this.state.split;
         const v_split = 'v' === this.state.split;
@@ -1213,18 +1173,18 @@ export default {
 
         // size "content"
         Object.assign(this.state.content.sizes, {
-          width:  (h_split ?  (viewW * scale) : viewW),
-          height: (v_split ? (viewH * scale) : viewH),
+          width:  (h_split ? (W * scale) : W),
+          height: (v_split ? (H * scale) : H - map_footer.offsetHeight),
         });
       };
 
-      const mouseup = async e => {
+      const mouseup = async () => {
         document.removeEventListener('mousemove', mousemove);
         if (!this.disabled && 'h' === this.state.split && panel.width > 65) {
           GUI.hideSidebar();
         }
         this.state.content.disabled = false;
-        GUI._layout();
+        GUI.resize();
       };
 
       document.addEventListener('mousemove', mousemove);
@@ -1238,7 +1198,7 @@ export default {
       } else {
         panel.height_100 = !panel.height_100;
       }
-      GUI._layout();
+      GUI.resize();
     },
 
     /**
@@ -1248,7 +1208,7 @@ export default {
       const split            = GUI.getCurrentContent().options.split;
       ApplicationState.split = GUI.getCurrentContent().options.split = 'v' === split ? 'h' : 'v';
       e.target.setAttribute('data-original-title', `Dock ${'h' === split ? 'right' : 'bottom'}`);
-      GUI._layout();
+      GUI.resize();
     },
 
     closePanel() {
@@ -1279,15 +1239,41 @@ export default {
     },
 
     /**
+     * Capture the panel owner before child click handlers run, preserving it for nested panels.
+     */
+    rememberSidebarItem(e) {
+      const item = e.target.closest('.sidebar-item');
+      if (this.panels.length && document.body.classList.contains('sidebar-collapse') && item?.classList.contains('panel-active')) {
+        e.preventDefault();
+        e.stopPropagation();
+        GUI.showSidebar();
+        return;
+      }
+      if (0 === this.panels.length && item) {
+        e.currentTarget.dataset.panelOwner = item.id;
+      }
+    },
+
+    /**
      * Toggle sidebar tree items on click
      * 
      * @since 3.11.0
      */
     toggleSidebarItem(e) {
+      // skip toggling element
+      if ('g3w-menu' === e.target.id) {
+        return;
+      }
+
       const mini      = document.body.classList.contains('sidebar-mini');
       const collapsed = document.body.classList.contains('sidebar-collapse');
 
       const li        = e.target.closest('.sidebar-item');
+      // Reveal the existing panel without triggering the owning plugin again (e.g. editing).
+      if (collapsed && this.panels.length && li.classList.contains('panel-active')) {
+        GUI.showSidebar();
+        return;
+      }
       const component = ApplicationState.sidebar.components.find(comp => li.id === comp.id);
 
       // open sidebar only in case of mini/collapsed sidebar and has a component that has a li id collapsible
@@ -1447,8 +1433,9 @@ export default {
       GUI.closeContent();
 
       // change map theme
-      this.ApplicationState.map_theme.change = true;     
-      this.ApplicationState.catalog.layerstrees[0].checked = true;
+      this.ApplicationState.map_theme.change                    = true;  
+      //set root group checked to true in order to show all layers in TOC   
+      this.ApplicationState.project.state.layerstree[0].checked = true;
 
       const project  = ApplicationState.project;
 
@@ -1499,8 +1486,7 @@ export default {
                     changes[node.id].style = await project.getLayerById(node.id).changeCurrentStyle(node.style);
                     resolve();
                   };
-                  if (project.getLayersStore()) { changeStyle(node) }
-                  else { (node => setTimeout(() => changeStyle(node)))(node) }// case of starting project creation
+                  changeStyle(node);
                 });
                 promises.push(promise);
               }
@@ -1509,7 +1495,7 @@ export default {
       };
       traverse(
         theme.layerstree,
-        this.ApplicationState.catalog.layerstrees[0].tree[0].nodes ?? this.ApplicationState.project.state.layerstree
+        this.ApplicationState.project.state.layerstree?.[0]?.nodes,
       );
 
       await Promise.allSettled(promises);
@@ -1525,13 +1511,13 @@ export default {
       const styles  = (await this.getThemeConfig(map_theme)).styles;
 
       // clear categories
-      layers.forEach(id => {
-        if (!changes[id].visible) {
+      layers
+        .filter(id => !changes[id].visible)
+        .forEach(id => {
           const layer = getCatalogLayerById(id);
           layer.clearCategories();
           layer.change();
-        }
-      });
+        });
 
       // apply styles on each layer
       layers.forEach(id => GUI.emit('layer-change-style', { layerId: id, style: styles[id] }));
@@ -1590,7 +1576,7 @@ export default {
       };
 
       // loop through child nodes
-      traverse(this.ApplicationState.catalog.layerstrees[0].tree[0].nodes, params.layerstree);
+      traverse(this.ApplicationState.project.state.layerstree?.[0].nodes, params.layerstree);
 
       return params;
     },
@@ -1626,14 +1612,14 @@ export default {
         // close dialog
         this.theme_dialog_open    = false;
         //set as current active name map theme
-        this.active_theme.theme = this.custom_theme_input;
+        this.active_theme.theme   = this.custom_theme_input;
         //need to wait watch
         await this.$nextTick();
         //set custom map theme value to null. Reset value
-        this.custom_theme_input = null;
+        this.custom_theme_input   = null;
       } catch(e) {
         console.warn(e);
-        GUI.showUserMessage({ type: 'alert', message: e.error || 'info.server_error' });
+        GUI.showUserMessage({ type: 'alert', message: e.error || 'server_error' });
       }
     },
 
@@ -1665,7 +1651,7 @@ export default {
         GUI.showUserMessage({ type: 'success', message: 'Theme updated successfully', autoclose: true });
       } catch(e) {
         console.warn(e);
-        GUI.showUserMessage({ type: 'alert', message: e.error || 'info.server_error' });
+        GUI.showUserMessage({ type: 'alert', message: e.error || 'server_error' });
       }
     },
 
@@ -1699,7 +1685,7 @@ export default {
         }
       } catch(e) {
         console.warn(e);
-        GUI.showUserMessage({ type: 'alert', message: e.error || 'info.server_error' });
+        GUI.showUserMessage({ type: 'alert', message: e.error || 'server_error' });
       }
     },
 
@@ -1716,12 +1702,42 @@ export default {
 
   watch: {
 
+    /**
+     * Keep only the panel owner's icon interactive until the entire panel stack is closed.
+     */
+    'panels.length': {
+      async handler(length) {
+        // Wait for Vue and dynamically mounted sidebar items to update the menu DOM.
+        await this.$nextTick();
+        const menu = this.$el.querySelector('#g3w-menu');
+        if (!menu) {
+          return;
+        }
+        // Panels opened outside the menu need an owner fallback; the legend can also open from the catalog.
+        if (length && 'legend-panel' === this.panels[0].content.getId()) {
+          menu.dataset.panelOwner = 'legend';
+        } else if (length && !menu.dataset.panelOwner) {
+          menu.dataset.panelOwner = ApplicationState.sidebar.components.find(component => component.getOpen())?.id || '';
+        }
+        menu.querySelectorAll(':scope > li').forEach(item => {
+          const active = length > 0 && item.id === menu.dataset.panelOwner;
+          const disabled = length > 0 && !active;
+          // Block both pointer and keyboard interaction, including controls added by plugins.
+          item.inert = disabled;
+          item.classList.toggle('panel-active', active);
+          item.setAttribute('aria-disabled', String(disabled));
+        });
+        if (!length) {
+          delete menu.dataset.panelOwner;
+        }
+      },
+    },
+
     language: {
       immediate: true,
       async handler(lang, plang) {
-        //In case of no language, loading time, set default language en
+        // no language → fallback to "en"
         if (!lang) {
-          // lazy load i18n translations
           _.register('en', (await import(`${initConfig.urls.clienturl}locales/en.js`)).default);
           return;
         }
@@ -1735,18 +1751,19 @@ export default {
           GUI.showUserMessage({ type: 'warning', message: e.toString(), autoclose: true });
         }
 
-        //wait loading all plugins. Need to wait for plugins to be loaded when open apllication first time
+        // wait for all plugins (loading).
         await waitFor(() => 0 === ApplicationState.plugins.length);
 
         ApplicationState.language = lang;
 
-        //need to wait change laguage. Some plugins watch language change
+        // wait language change (some plugins may watch language change).
         await this.$nextTick();
 
-        //ge locale from current languare or previuous language to check if plugins are translated
-        const locale             = Object.keys(ApplicationState.locales[plang || lang]);
-        const installed_plugins  = Object.keys(initConfig.plugins); //plugins provided by the server
+        // retrieve plugins translations.
+        const locale             = Object.keys(ApplicationState.locales[plang || lang] || {});
+        const installed_plugins  = Object.keys(initConfig.plugins); // plugins provided by the server
         const i18n_plugins       = installed_plugins.filter(name => locale.find(k => k.includes(`plugins.${name}`)));
+
         // wait until all plugins have been translated
         await waitFor(() => {
           return i18n_plugins.length === i18n_plugins.filter(name => locale.find(key => key.startsWith(`plugins.${name}`))).length;
@@ -1808,6 +1825,12 @@ export default {
   async mounted() {
 
     document.body.appendChild(this.$el.querySelector('#modal-fullscreen'));
+
+    //In case of sidebar collapssed by default
+    if (document.body.classList.contains('sidebar-collapse')) {
+      //need sync with GUI state
+      GUI.hideSidebar();
+    }
 
     this.language = this.initConfig.user.i18n;
 

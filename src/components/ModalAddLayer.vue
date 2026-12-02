@@ -1,5 +1,5 @@
 <!--
-  @file
+  @file Add WMS, TMS, and local file layers.
   @since 3.11.0
 -->
 
@@ -7,7 +7,7 @@
   <dialog
     id            = "modal-addlayer"
     @beforetoggle = "onBeforetoggle"
-    style         = "width: min(85vw, 600px);"
+    :style        = "{ width: wms_config ? 'min(85vw, 1400px)' : 'min(85vw, 600px)' }"
     :aria-label   = "$t('Add Layer')"
   >
     <form method="dialog" style="padding: 15px;">
@@ -126,17 +126,55 @@
             <h3 class = "skin-color g3w-wms-panel-title">{{ title }}</h3>
 
             <!-- LAYER INFO -->
-            <fieldset v-if = "wms_config.abstract" class = "form-group" style = "border: 1px solid #c0c0c0; padding: 4.9px 8.75px 8.75px 10.5px;border-radius: 3px;">
+            <fieldset v-if = "wms_config.abstract" class = "form-group" style = "border: 1px solid #c0c0c0; padding: 4.9px 8.75px 8.75px 10.5px;border-radius: 3px;font-size: small;">
               <legend style = "width: 15px; height: 15px; border: none; border-radius: 50%; background-color: rgb(34, 45, 50); font-weight: bold; color: rgb(255, 255, 255); font-size: 0.7em; display: flex; justify-content: center; margin: 0px -14px; user-select: none;">i</legend>
               {{ wms_config.abstract }}
             </fieldset>
 
             <!-- LAYERS NAME -->
-            <div class = "form-group">
-              <label for = "g3w-wms-layers"><span v-t = "'Layers'"></span></label>
-              <select id = "g3w-wms-layers" :multiple = "true" :clear = "true" v-select2 = "'wms_styles'" :dropdownParent = "true" :templateResult = "templateResultLayers" :templateSelection = "templateSelectionLayers">
-                <option v-for = "(l, i) in layers" :value = "i">{{ l.title }}</option>
-              </select>
+            <div class="form-group">
+              <label for="g3w-wms-layers">{{ $t('Layers') }}</label>
+              <input
+                id           = "g3w-wms-layers"
+                class        = "form-control"
+                :placeholder = "$t('Type to search layers')"
+                v-model      = "wms_layers_filter"
+                :aria-label  = "$t('Type to search layers')"
+                style        = "margin-bottom:8px;"
+              />
+              <p><small>{{ wms_styles.length }} {{ $t('layers selected') }}</small></p>
+              <table v-if = "wms_filtered_layers.length"  class="table" style="width:100%; display: block; max-height: 300px; overflow-y: scroll; user-select: none;">
+                <thead style="position: sticky; top: 0; background-color: #f4f4f4;">
+                  <tr>
+                    <th style="width: 40px; text-align: center;">
+                      <input
+                        type         = "checkbox"
+                        :checked     = "wms_all_selected"
+                        @change.stop = "onToggleSelectAllWMS"
+                        :aria-label  = "$t('Select all layers')"
+                      />
+                    </th>
+                    <th v-t="'Title'"></th>
+                    <th v-t="'Name'"></th>
+                    <th v-t="'Abstract'"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(l, i) in wms_filtered_layers"
+                    :key="l.__idx"
+                    :style="{ background: wms_styles.includes(String(l.__idx)) ? 'rgba(25,77,51,0.05)' : 'transparent', cursor: 'pointer' }"
+                    @click="wms_styles.includes(String(l.__idx)) ? wms_styles.splice(wms_styles.indexOf(String(l.__idx)),1) : wms_styles.push(String(l.__idx))"
+                  >
+                    <td style="width: 40px; text-align: center;">
+                      <input type="checkbox" :value="String(l.__idx)" v-model="wms_styles" @click.stop />
+                    </td>
+                    <td><b>{{ l.title }}</b></td>
+                    <td><small class="text-muted">{{ l.name }}</small></td>
+                    <td><small>{{ l.abstract }}</small></td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
 
             <!-- EPSG PROJECTIONS -->
@@ -215,7 +253,7 @@
               type         = "url"
               required
             />
-            <small v-t = "'Inserisci l\'URL del servizio TMS (XYZ)'" />
+            <small>{{ $t('Enter the TMS service URL (XYZ)') }}</small>
           </fieldset>
           <!-- TMS NAME -->
           <fieldset class = "form-group">
@@ -392,14 +430,54 @@
             <small v-t = "'field shown on map'"></small>
           </div>
 
-          <!-- LAYER COLOR  -->
+          <!-- LAYER COLOR -->
           <div v-if = "layer_data">
-            <p v-t = "'Layer Color'" style = "font-weight: 700;"></p>
-            <chrome-picker
-              v-model = "layer_color"
-              @input  = "onChangeColor"
-              style   = "width:100%;"
-            />
+            <!-- Configures the new layer color: plane selects saturation/brightness; sliders select hue/opacity. -->
+            <div class="g3w-color-picker" @click.stop>
+              <div class="g3w-color-picker-heading">
+                <span v-t="'Color'"></span>
+                <output>{{ color.hex }}</output>
+              </div>
+              <div
+                class                = "g3w-color-picker-plane"
+                role                 = "application"
+                tabindex             = "0"
+                :aria-label          = "$t('Color')"
+                :style               = "{ backgroundColor: hueColor }"
+                @pointerdown.prevent = "onColorPlanePointerDown"
+                @pointermove.prevent = "onColorPlanePointerMove"
+                @keydown.stop        = "onColorPlaneKeydown"
+              >
+                <span
+                  class  = "g3w-color-picker-indicator"
+                  :style = "{ left: saturation * 100 + '%', top: (1 - brightness) * 100 + '%' }"
+                ></span>
+              </div>
+              <input
+                class       = "g3w-color-picker-hue"
+                type        = "range"
+                min         = "0"
+                max         = "359"
+                step        = "1"
+                :value      = "hue"
+                :aria-label = "$t('Color')"
+                @input      = "onColorHueInput"
+              >
+              <label class="g3w-color-picker-label">
+                <span v-t="'Opacity'"></span>
+                <output>{{ Math.round(alpha * 100) }}%</output>
+                <input
+                  class       = "g3w-color-picker-opacity"
+                  type        = "range"
+                  min         = "0"
+                  max         = "1"
+                  step        = "0.01"
+                  :value      = "alpha"
+                  :aria-label = "$t('Opacity')"
+                  @input      = "onColorOpacityInput"
+                >
+              </label>
+            </div>
           </div>
 
         </div>
@@ -431,7 +509,7 @@
           type        = "button"
           class       = "btn btn-success"
           @click.stop = "addLayer"
-          :disabled   = "('wms' === layer_type ? !wms_layers.length : ('tms' === layer_type ? !(tms_url && tms_name) : !layer_data))"
+          :disabled   = "!can_add_layer"
           style       = "font-weight: bold; min-width: 70px; margin-bottom: 0; margin-left: 5px;"
         ></button>
 
@@ -442,9 +520,8 @@
 </template>
 
 <script>
-import { Chrome as ChromeComponent } from 'vue-color';
-import JSZip                         from 'jszip/dist/jszip.min';
-import shp                           from 'shpjs';
+import { unzip }           from 'fflate';
+import { toGeoJSON }       from 'utils/toGeoJSON';
 
 import {
   GEOMETRY_FIELDS,
@@ -452,6 +529,8 @@ import {
 }                          from 'g3w-constants';
 import ApplicationState    from 'g3w-state';
 import GUI                 from 'g3w-app';
+import { colorFromHsv }    from 'utils/colorFromHsv';
+import { colorToHsv }      from 'utils/colorToHsv';
 import { getUniqueDomId }  from 'utils/getUniqueDomId';
 import { XHR }             from 'utils/XHR';
 
@@ -500,22 +579,28 @@ export default {
 
   data() {
 
+    const layerColor = {
+      hex:  '#194d33',
+      rgba: { r: 25, g: 77, b: 51, a: 1 },
+      a:    1,
+    };
+
     return {
       is_localhost:   'localhost' === window.location.hostname,
+      pid:             ApplicationState.project.getId(),
       layer_type:      undefined,
       file_type:       null,
       layer_name:      null,
       layer_crs:       ApplicationState.project.getProjection().getCode(),
-      layer_color: {
-        hex:  '#194d33',
-        rgba: { r: 25, g: 77, b: 51, a: 1, },
-        a:    1,
-      },
+      ...colorToHsv(layerColor),
+      alpha:            layerColor.a,
+      layer_color:      layerColor,
       wms_config:       null,
       wms_urls:         [],   // array of object {id, url}
       wms_projection:   null, // choose epsg project
       wms_styles:       [],   // selected layers styles
       wms_layers:       [],   // selected layers
+      wms_layers_filter: '',  // search filter (wms layers)
       wms_visible:      true,
       wms_opacity:      1,
       url:              null,
@@ -547,17 +632,65 @@ export default {
     }
   },
 
-  components: {
-    'chrome-picker': ChromeComponent,
-  },
-
   computed: {
+
+    /** Current selection in the color object format used by layer styles. */
+    color() {
+      return colorFromHsv(this.hue, this.saturation, this.brightness, this.alpha);
+    },
+
+    /** Fully saturated hue used as the plane's background. */
+    hueColor() {
+      return colorFromHsv(this.hue, 1, 1).hex;
+    },
+
+    /**
+     * @since 4.1.0 
+     */
+    can_add_layer() {
+      if ('wms' === this.layer_type) { 
+        return this.wms_layers.length
+      } 
+      if ('tms' === this.layer_type) { 
+        return this.tms_name && this.tms_url && !GUI.getLocalStorage('externallayers').data.find(layer => 'tms' === layer.type && this.tms_url === layer.url && this.pid === layer.pid);
+      } 
+      return this.layer_data;
+    },
+
     feature_count() {
       return this.olLayer?.getSource().getFeatures().length || 0;
     },
+
+    wms_filtered_layers() {
+      const filter = (this.wms_layers_filter || '').toLowerCase().trim();
+      // preserve original index via __idx so wms_styles (which store original indexes) keep working
+      let mapped = (this.layers || []).map((l, idx) => ({ ...l, __idx: String(idx) }));
+
+      // apply filter if present, otherwise show all
+      if (filter) {
+        mapped = mapped.filter(l => ((l.title || '') + (l.name || '') + (l.abstract || '')).toLowerCase().includes(filter));
+      }
+
+      return mapped;
+    },
+
+    wms_all_selected() {
+      const vis = (this.wms_filtered_layers || []).map(l => String(l.__idx));
+      if (!vis.length) return false;
+      return vis.every(id => (this.wms_styles || []).includes(id));
+    },
+
   },
 
   watch: {
+
+    // Rebuild the HSV controls when the layer color is initialized or reset.
+    layer_color: {
+      deep: true,
+      handler(value) {
+        this.syncColorPicker(value);
+      },
+    },
 
     /**
      * Handle selected layers change  
@@ -630,8 +763,79 @@ export default {
 
   methods: {
 
-    onChangeColor(val) {
-      this.layer_color = val;
+    /** Synchronize the HSV controls when the layer color is initialized or reset. */
+    syncColorPicker(value) {
+      Object.assign(this, colorToHsv(value), { alpha: value.a });
+    },
+
+    /** Store the current selection as the layer color. */
+    emitColor() {
+      this.layer_color = this.color;
+    },
+
+    onColorPlanePointerDown(event) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      this.updateColorPlane(event);
+    },
+
+    /** Continue updating the plane while a pointer button is held. */
+    onColorPlanePointerMove(event) {
+      if (event.buttons) {
+        this.updateColorPlane(event);
+      }
+    },
+
+    /** Map pointer coordinates to saturation and brightness, clamped to the plane. */
+    updateColorPlane(event) {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      this.saturation = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+      this.brightness = 1 - Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
+      this.emitColor();
+    },
+
+    /** Adjust saturation or brightness by two percent with the arrow keys. */
+    onColorPlaneKeydown(event) {
+      const movement = {
+        ArrowLeft:  [-0.02, 0],
+        ArrowRight: [ 0.02, 0],
+        ArrowUp:    [0,  0.02],
+        ArrowDown:  [0, -0.02],
+      }[event.key];
+
+      if (!movement) {
+        return;
+      }
+
+      event.preventDefault();
+      this.saturation = Math.min(1, Math.max(0, this.saturation + movement[0]));
+      this.brightness = Math.min(1, Math.max(0, this.brightness + movement[1]));
+      this.emitColor();
+    },
+
+    /** Apply the hue slider's degree value while preserving saturation and brightness. */
+    onColorHueInput(event) {
+      this.hue = Number(event.target.value);
+      this.emitColor();
+    },
+
+    /** Apply the opacity slider while preserving the selected HSV color. */
+    onColorOpacityInput(event) {
+      this.alpha = Number(event.target.value);
+      this.emitColor();
+    },
+
+    onToggleSelectAllWMS(e) {
+      const checked    = e.target.checked;
+      const visibleIds = (this.wms_filtered_layers || []).map(l => String(l.__idx));
+      if (checked) {
+        // add visible ids preserving order and avoiding duplicates
+        const current = [...(this.wms_styles || [])];
+        visibleIds.forEach(id => { if (!current.includes(id)) current.push(id); });
+        this.wms_styles = current;
+      } else {
+        // remove visible ids from current selection
+        this.wms_styles = (this.wms_styles || []).filter(id => !visibleIds.includes(id));
+      }
     },
 
     async parseFile() {
@@ -664,21 +868,49 @@ export default {
 
         // KMZ file
         if ('kmz' === this.file_type) {
-          const zip = await JSZip.loadAsync(input.files[0]);
-          data      = await zip.file(/\.kml$/i).at(-1).async('text'); // get last kml file within folder
+          const kmzData = new Uint8Array(await input.files[0].arrayBuffer());
+          const archive = await new Promise((resolve, reject) => {
+            unzip(kmzData, (error, files) => {
+              if (error) {
+                reject(error);
+                return;
+              }
+              resolve(files);
+            });
+          });
+          const kmlPath = Object.keys(archive).filter(path => /\.kml$/i.test(path)).at(-1); // get last kml file within folder
+          if (!kmlPath) {
+            throw new Error('KMZ archive does not contain a KML file');
+          }
+          data = new TextDecoder().decode(archive[kmlPath]);
         }
 
         // SHAPE FILE
         if ('zip' === this.file_type) {
           const out = {}; // un-zip folder data
-          const zip = await JSZip.loadAsync(input.files[0]);
-          for (const f in zip.files) {
-            if (/.+\.(shp|dbf|json|prj|cpg)$/i.test(f)) {
-              const ext = (f.split('.').at(-1) || '').toLowerCase();
-              out[ext] = await zip.files[f].async(['shp', 'dbf'].includes(ext) ?  'arraybuffer': 'text');
+          const zipData = new Uint8Array(await input.files[0].arrayBuffer());
+          const files = await new Promise((resolve, reject) => {
+            unzip(zipData, (error, unzipped) => {
+              if (error) {
+                reject(error);
+                return;
+              }
+              resolve(unzipped);
+            });
+          });
+          const decoder = new TextDecoder();
+          for (const [path, bytes] of Object.entries(files)) {
+            if (!/.+\.(shp|dbf|json|prj|cpg)$/i.test(path)) {
+              continue;
             }
+            const ext = path.split('.').at(-1).toLowerCase();
+            if ('shp' === ext || 'dbf' === ext) {
+              out[ext] = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+              continue;
+            }
+            out[ext] = decoder.decode(bytes);
           }
-          data = JSON.stringify(await shp(out)); // convert to wsg84 (geojson)
+          data = JSON.stringify(await toGeoJSON(out)); // convert to wsg84 (geojson)
         }
 
         // CSV file
@@ -749,7 +981,7 @@ export default {
           });
         }
 
-        // @since 3.11.0 shp function create always features in 4326 coordinates
+        // @since 3.11.0 toGeoJSON always creates features in 4326 coordinates
         if ('zip' === this.file_type && this.layer_crs !== 'EPSG:4326') {
           features.forEach(f => f.getGeometry().transform('EPSG:4326', this.layer_crs));
         }
@@ -777,19 +1009,27 @@ export default {
     async addLayer() {
       this.loading = true;
       // check if External Local layers already added (by name)
-      const data = GUI.getLocalExternalLayersData();
+      const data = GUI.getLocalStorage('externallayers');
       if ('wms' === this.layer_type) {
         const name = (this.name || `wms_${getUniqueDomId()}`).trim();
 
         try {
       
-          const found = this.wms_config && (data.wms[this.url] || []).some(wms => wms.layers.length === this.wms_layers.length && this.wms_layers.every(l => wms.layers.includes(l.name)));
+          const found = this.wms_config && data.data.some(layer =>
+            'wms' === layer.type 
+            && this.url === layer.url
+            && layer.layers.length === this.wms_layers.length
+            && this.wms_layers.every(l => layer.layers.includes(l.name))
+            && this.pid === layer.pid
+          );
 
           if (found) {
             await this.fetchWMS(this.url);
           }
 
           const config = {
+            type:     'wms',
+            pid:      this.pid,
             url:      this.url,
             name,
             layers:   this.wms_layers.map(l => l.name),
@@ -799,12 +1039,9 @@ export default {
             opacity:  +this.wms_opacity,
           };
 
-          data.wms = data.wms ?? {};
+          data.data = data.data.concat(config);
 
-          data.wms[this.url] = data.wms[this.url] || [];
-          data.wms[this.url].push(config);
-
-          GUI.updateLocalExternalLayersData(data);
+          GUI.setLocalStorage('externallayers', data);
 
           try {
             await this._addExternalWMSLayer(config);
@@ -824,20 +1061,19 @@ export default {
       if ('tms' === this.layer_type) {
         try {
           const config = {
+            type:     'tms',
+            pid:      this.pid,
+            url:      this.tms_url,
+            name:     this.tms_name,
             position: this.position,
             opacity:  +this.tms_opacity,
             visible:  this.tms_visible,
             crs:      this.tms_projection,
-            name:     this.tms_name,
-            url:      this.tms_url,
           };
 
-          data.tms = data.tms ?? {};
+          data.data = data.data.concat(config);
 
-          data.tms[this.tms_url] = data.tms[this.tms_url] || [];
-          data.tms[this.tms_url].push(config);
-
-          GUI.updateLocalExternalLayersData(data);
+          GUI.setLocalStorage('externallayers', data);
 
           try {
             await this._addExternalTMSLayer(config);
@@ -924,15 +1160,15 @@ export default {
      */
     async addWmsURL() {
       this.loading = true;
-      const wms    = { url: this.url, id: this.id, show: true };
+      const wms    = { url: this.url, id: this.id, type: 'wms', pid: this.pid };
       const found  = this.wms_urls.find(l => this.url === l.url);
       try {
         await this.fetchWMS(this.url);
         if (!found) {
-          const data = GUI.getLocalExternalLayersData();
+          const data = GUI.getLocalStorage('externallayers');
           this.wms_urls.push(wms);
-          data.urls = this.wms_urls;
-          GUI.updateLocalExternalLayersData(data);
+          data.urls = (data.urls || []).concat(wms);
+          GUI.setLocalStorage('externallayers', data);
         }
       } catch(e) {
         console.warn(e);
@@ -947,9 +1183,9 @@ export default {
      */
     deleteWmsUrl(id) {
       this.wms_urls = this.wms_urls.filter(l => id !== l.id);
-      const data    = GUI.getLocalExternalLayersData();
-      data.urls     = this.wms_urls;
-      GUI.updateLocalExternalLayersData(data);
+      const data    = GUI.getLocalStorage('externallayers');
+      data.urls     = (data.urls || []).filter(u => u.pid !== this.pid || u.id !== id);
+      GUI.setLocalStorage('externallayers', data);
     },
 
      /**
@@ -1115,25 +1351,6 @@ export default {
       this.loading = false;
     },
 
-    templateResultLayers(state) {
-      const layer = this.layers[state.id];
-      if (!layer) { return state.text }
-      return $(/*html*/`
-        <sub>${ layer.name }</sub><br>
-        <b>${ layer.title }</b><br>
-        <i>${ layer.abstract || '' }</i>
-      `);
-    },
-
-    templateSelectionLayers(state) {
-      const layer = this.layers[state.id];
-      if (!layer) { return state.text }
-      return $(/*html*/`
-        <sub>${ layer.name }</sub><br>
-        <b>${ layer.title }</b>
-      `);
-    },
-
     /**
      * @since 4.1.0
      */
@@ -1166,38 +1383,49 @@ export default {
 
     await GUI.isMapReady();
 
-    // Load WMS urls from local storage
+    let data = GUI.getLocalStorage('externallayers');
 
-    let data = GUI.getLocalExternalLayersData();
-
-    if (undefined === data) {
+    if (!data.data) {
       data = {
-        urls: [], // unique url for wms
-        wms:  {}, // object contains url as a key and array of layers bind to url
-        tms:  {}, //@since 4.1.0 take in account tms layers
+        urls:  [], // unique url for wms
+        data:  [], // object contains url as a key and array of layers bind to url
       };
-      GUI.updateLocalExternalLayersData(data);
+      GUI.setLocalStorage('externallayers', data);
     }
 
-    setTimeout(() => {
-      GUI.on('change-layer-position-map', ({ id: name, position, type } = {}) => GUI.changeLayerData({ type, name, attr: { key: 'position', value: position }}));
-      GUI.on('change-layer-opacity',      ({ id: name, opacity, type } = {})  => GUI.changeLayerData({ type, name, attr: { key: 'opacity',  value: opacity }}));
-      GUI.on('change-layer-visibility',   ({ id: name, visible, type } = {})  => GUI.changeLayerData({ type, name, attr: { key: 'visible',  value: visible }}));
-
-      // load eventually data
-      //WMS
-      Object.keys(data.wms).forEach(url => { data.wms[url].forEach(d => this._addExternalWMSLayer({ url, ...d })); });
-      //TMS
-      Object.keys(data.tms).forEach(url => { data.tms[url].forEach(d => this._addExternalTMSLayer({ url, ...d })); });
+    // reload layers from local storage
+    data.data.forEach(layer => { 
+      if (this.pid !== layer.pid) {
+        return;
+      }
+      if ('wms' === layer.type) {
+        this._addExternalWMSLayer(layer);
+      }
+      if ('tms' === layer.type) {
+        this._addExternalTMSLayer(layer);
+      }
     });
 
-    this.wms_urls = data.urls;
+    this.wms_urls = data.urls.filter(u => u.pid === this.pid);
   },
 
 };
 </script>
 
 <style scoped>
+  .g3w-color-picker                         { display: grid; gap: 8px; width: 100%; color: #263238; }
+  .g3w-color-picker-heading                 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .g3w-color-picker-label                   { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px; margin: 0; font-weight: 600; }
+  .g3w-color-picker output                  { color: #53636b; font: 12px monospace; }
+  .g3w-color-picker-plane                   { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 3px; cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
+  .g3w-color-picker-plane:focus-visible     { outline: 2px solid var(--skin-focus); outline-offset: 2px; }
+  .g3w-color-picker-indicator               { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #1e292e, 0 1px 3px #0008; transform: translate(-50%, -50%); pointer-events: none; }
+  .g3w-color-picker input[type="range"]     { grid-column: 1 / -1; width: 100%; margin: 0; cursor: pointer; }
+  .g3w-color-picker-hue                     { height: 14px; border-radius: 7px; appearance: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  .g3w-color-picker-hue::-webkit-slider-thumb { width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; appearance: none; background: #fff; box-shadow: 0 1px 4px #0008; }
+  .g3w-color-picker-hue::-moz-range-thumb   { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0008; }
+  .g3w-color-picker-opacity                 { accent-color: var(--skin-color); }
+
   #addcustomlayer {
     margin: 10px 0 10px 0px;
     position: relative;

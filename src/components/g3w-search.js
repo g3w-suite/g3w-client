@@ -1,5 +1,5 @@
 /**
- * @file
+ * @file Provide the application search service and panel.
  * @since 3.10.0
  */
 
@@ -12,8 +12,6 @@ import Panel                          from 'g3w-panel';
 import ApplicationState               from 'g3w-state'
 import GUI                            from 'g3w-app';
 import { getUniqueDomId }             from 'utils/getUniqueDomId';
-import { createFilterFormInputs }     from 'utils/createFilterFormInputs';
-import { toRawType }                  from 'utils/toRawType';
 import { getDataForSearchInput }      from 'utils/getDataForSearchInput';
 import { debounce }                   from 'utils/debounce';
 import { getCatalogLayerById }        from 'utils/getCatalogLayerById';
@@ -26,6 +24,7 @@ import vueSearchComp                  from 'components/SearchPanel.vue';
  */
 export function SearchPanel(opts = {}, show = false) {
   const state = {
+    id:                   opts.id, //since 4.2.0
     loading:              {}, // store loading state of each input and each dependency
     searching:            false, //Boolean. If true, search request from server is starts. False no search
     title:                opts.name,
@@ -118,7 +117,7 @@ export function SearchPanel(opts = {}, show = false) {
           ...(has_value && is_cadastre ? input.options.values : []),                                           // ref: https://github.com/g3w-suite/g3w-client/pull/834
           ...(has_value && !is_cadastre ? await getDataForSearchInput({ state, layerid: input.alternativeuniquelayer, field: input.attribute }) : []) // get values from server
           ]
-        ).map(value => 'Object' === toRawType(value) ? value : ({ key: value, value })) : [];
+        ).map(value => Object.prototype.toString.call(value) === '[object Object]' ? value : ({ key: value, value })) : [];
 
       //In case of search with autofilter that return no data, need to setup select input to all
       if (1 === input.values.length && SEARCH_ALLVALUE === input.values[0].value && ['selectfield', 'autocompletefield'].includes(input.type)) {
@@ -194,7 +193,6 @@ async function doSearch({
   feature_count = 10000,
   state
 } = {}) {
-
   queryUrl = undefined === queryUrl ? state.queryurl : queryUrl;
   show     = undefined === show     ? 'search' === state.type && 'data' === state.return : show;
 
@@ -206,6 +204,7 @@ async function doSearch({
   try {
     data = await GUI.getData('search:features', {
       inputs: {
+        id:        state.id, //since 4.2.0
         layer:     state.search_layers,
         filter:    filter || createFilterFormInputs({
           layer:   state.search_layers,
@@ -216,7 +215,7 @@ async function doSearch({
         feature_count,
         raw:        'search' === state.return,                                        // whether get a raw response
         autofilter: Number(show && state.autofilter.value),                           // 0/1 = autofilter (by server)
-        ...(state.paginate && !search_1n ? { page: 1, page_sizes: PAGELENGTHS } : {}) // @since 3.11.0 pagination configuration
+        ...(state.paginate && !search_1n ? { page: 1, page_sizes: PAGELENGTHS } : {}), // @since 3.11.0 pagination configuration
       },
       outputs: show && { title: state.title }
     });
@@ -230,14 +229,17 @@ async function doSearch({
     }
     // no search response (values) → show an empty result
     if (!has_values && 'search' === state.return) {
-      GUI.showData({ data: [] });
-      data = [];
+      await GUI.closeContent();
+      data = { data: [] };
+      GUI.showData(data);
     }
     /********************************************************************************/
 
-    // auto zoom to query (response)
-    if (show && ApplicationState.project.state.autozoom_query && 1 === (data.data || []).length && !state.paginate) {
-      GUI.zoomToFeatures(data.data[0].features);
+    const layers_with_features = data?.data?.filter(d => d.features?.length) || [];
+
+    // auto zoom to query (response) in case of single response layer
+    if (show && ApplicationState.project.state.autozoom_query && !state.paginate && 1 === layers_with_features.length) {
+      GUI.zoomToFeatures(layers_with_features[0].features);
     }
 
     const features  = search_1n       && (data.data[0] || {}).features || []
@@ -289,4 +291,27 @@ async function doSearch({
   state.searching = false;
 
   return parsed || data;
+}
+
+/**
+ * @param layer single layer or an array of layers
+ * @param inputs
+ * 
+ * @returns {*}
+ */
+function createFilterFormInputs({
+  layer,
+  inputs = [],
+}) {
+  const filter = inputs.map((input, i) => Array.isArray(input.attribute)
+    // multi key relation fields
+    ? input.attribute.map((attr, j) => [].concat(input.value[j]).map(v => `${attr}|${(input.operator || 'eq').toLowerCase()}|${encodeURIComponent(v)}`).join(`|null,`)).join('|AND,')
+    // input logic operator 
+    : `${i > 0 ? `|${inputs[i-1].logicop},` : ''}${'in' === input.operator 
+      ? `${input.attribute}|${input.operator}|(${[].concat(input.value).map(v => encodeURIComponent(v)).join(',')})` 
+      : [].concat(input.value).map(v => `${input.attribute}|${(input.operator || 'eq').toLowerCase()}|${encodeURIComponent(v)}`).join(`|${undefined !== input.logicop ? input.logicop : 'OR'},`)}`
+  ).join('') || undefined;
+
+  // check if is a single layer of an array of layers
+  return Array.isArray(layer) ? layer.map(() => filter) : filter;
 }

@@ -1,5 +1,5 @@
 <!--
-  @file ORIGINAL SOURCE: src/components/CatalogContextMenu.vue@v4.0.0
+  @file Render contextual actions for catalog items.
   @since v4.1.0
 -->
 
@@ -17,7 +17,7 @@
   >
 
     <!-- CUSTOM ITEMS -->
-    <li v-for = "(item, i) in items" :key = "i"  @click.prevent.stop = "item.cbk || (() => {})" :style="{ order: item.position }">
+    <li v-for = "(item, i) in items" :key = "i"  @click.prevent.stop = "item.cbk && item.cbk($event)" :style="{ order: item.position }">
       <i v-if = "item.children" class = "fas fa-chevron-right" style  = "position: absolute; right: 0; margin-top: 3px"></i>
       <i v-if = "item.icon" :class = "$fa(item.icon)"></i> {{ $t(item.label) }}
       <!--SUB MENU-->
@@ -59,28 +59,9 @@
       </ul>
     </li>
 
-    <!-- Edit Layer -->
-    <li
-      v-if                = "canEdit(layer)"
-      @click.prevent.stop = "0 === map_coords.length && startEditing(layer)"
-    >
-      <i class = "fas fa-pencil-alt"></i> {{ $t('Edit Layer') }} 
-      <i v-if = "'map' === context" class = "fas fa-chevron-right" style  = "position: absolute; right: 0; margin-top: 3px"></i>
-      <ul v-if = "'map' === context" class = "sub-contex-menu">
-        <li
-          v-for       = "layer in editableGeometryLayers()"
-          @click.stop = "startEditing({ id: layer.getId() })"
-          :key        = "layer.getId()"
-          style       = "display: list-item;"
-        >
-          <span style = "font-weight: bold">{{  layer.getName() }} </span>
-        </li>
-      </ul>
-    </li>
-
     <!-- Layer Legend -->
     <li
-      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer"
+      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer && !layerstree.exclude_from_legend"
       @click.prevent.stop = "showLegend"
     >
       <i class = "fas fa-list"></i> {{ $t('legend') }}
@@ -145,8 +126,8 @@
         <i class = "fas fa-chevron-right" style  = "position: absolute; right: 0; margin-top: 3px"></i>
         <ul class = "sub-contex-menu">
           <li
-            v-for       = "(style, i) in layer.styles"
-            @click.stop = "setLayerStyle(i)"
+            v-for       = "style in layer.styles"
+            @click.stop = "setLayerStyle(style.name)"
             :key        = "style.name"
             style       = "display: list-item;"
           >
@@ -224,18 +205,56 @@
       >
         <i class = "fa fa-tint"></i>
         {{ $t('Color') }}
-        <i    ref="layer_color" style  = "width: 10px;height: 10px;border-radius: 10px;position: absolute;right: 20px;margin-top: 4px;" :style="{ backgroundColor: layer.color }"></i>
+        <i    ref="layer_color" style  = "width: 10px;height: 10px;border-radius: 10px;position: absolute;right: 20px;margin-top: 4px;" :style="{ backgroundColor: layer.color.hex || layer.color }"></i>
         <i class = "fas fa-chevron-right" style = "position: absolute; right: 0; margin-top: 3px"></i>
-        <ul class = "sub-contex-menu">
-          <li style="padding: 14px; background-color: #E0E0E0;">
-            <chrome-picker
-              ref                 = "color_picker"
-              v-model             = "layer.color"
-              @click.prevent.stop = ""
-              @hook:beforeDestroy = "() => $refs.color_picker.$off()"
-              @input              = "onChangeColor"
-              style               = "width: 100%"
-            />
+        <ul class = "sub-contex-menu g3w-color-submenu">
+          <li class="g3w-color-controls" @click.stop>
+            <!-- Edits the active layer immediately: plane selects saturation/brightness; sliders select hue/opacity. -->
+            <div class="g3w-color-picker" @click.stop>
+              <div class="g3w-color-picker-heading">
+                <span v-t="'Color'"></span>
+                <output>{{ color.hex }}</output>
+              </div>
+              <div
+                class                = "g3w-color-picker-plane"
+                role                 = "application"
+                tabindex             = "0"
+                :aria-label          = "$t('Color')"
+                :style               = "{ backgroundColor: hueColor }"
+                @pointerdown.prevent = "onColorPlanePointerDown"
+                @pointermove.prevent = "onColorPlanePointerMove"
+                @keydown.stop        = "onColorPlaneKeydown"
+              >
+                <span
+                  class  = "g3w-color-picker-indicator"
+                  :style = "{ left: saturation * 100 + '%', top: (1 - brightness) * 100 + '%' }"
+                ></span>
+              </div>
+              <input
+                class       = "g3w-color-picker-hue"
+                type        = "range"
+                min         = "0"
+                max         = "359"
+                step        = "1"
+                :value      = "hue"
+                :aria-label = "$t('Color')"
+                @input      = "onColorHueInput"
+              >
+              <label class="g3w-color-picker-label">
+                <span v-t="'Opacity'"></span>
+                <output>{{ Math.round(alpha * 100) }}%</output>
+                <input
+                  class       = "g3w-color-picker-opacity"
+                  type        = "range"
+                  min         = "0"
+                  max         = "1"
+                  step        = "0.01"
+                  :value      = "alpha"
+                  :aria-label = "$t('Opacity')"
+                  @input      = "onColorOpacityInput"
+                >
+              </label>
+            </div>
           </li>
         </ul>
       </li>
@@ -298,7 +317,7 @@
     </li>
 
     <li v-if = "'map' === context"                                      @click = "copyCoords"><i class = "fas fa-map-pin"></i>{{ map_coords.map(c => c.toFixed(2)).join(', ') }}</li>
-    <li v-if = "'map' === context"                                      @click = "queryCoords"><i class = "far fa-question-circle"></i>{{ $t("What's here?") }}</li>
+    <li v-if = "'map' === context"                                      @click = "queryCoords"><i class = "far fa-question-circle"></i>{{ $t("What’s here?") }}</li>
     <li v-if = "'map' === context"                                      @click = "zoomIn"><i class = "fas fa-search-plus"></i>{{ $t('Zoom in') }}</li>
     <li v-if = "'map' === context"                                      @click = "zoomOut"><i class = "fas fa-search-minus"></i>{{ $t('Zoom out') }}</li>
     <li v-if = "'map' === context"                                      @click = "zoomHome"><i class = "fas fa-home"></i>{{ $t('Fit map extent') }}</li>
@@ -328,19 +347,18 @@
 </template>
 
 <script>
-  import { Chrome as ChromeComponent } from 'vue-color';
-
   import ApplicationState        from 'g3w-state';
   import GUI                     from 'g3w-app';
+  import { colorFromHsv }        from 'utils/colorFromHsv';
+  import { colorToHsv }          from 'utils/colorToHsv';
   import { getCatalogLayerById } from 'utils/getCatalogLayerById';
-  import { downloadFeatures }    from 'utils/downloadFeatures';
   import { copyUrl }             from 'utils/copyUrl';
   import { gettext as _ }        from 'g3w-i18n';
 
   /**
    * @see https://www.w3schools.com/howto/howto_js_draggable.asp 
    */
-   function dragElement(menu) {
+  function dragElement(menu, onPositionChange) {
     const el = menu.querySelector('li.title');
     if (!el || menu._drag) {
       return;
@@ -350,7 +368,7 @@
     let x2 = 0, y2 = 0, x1 = 0, y1 = 0;
     el.addEventListener('mousedown', function(e) {
       // skip dragging on form elements
-      if (['.select2-container', 'button', 'select', 'input', 'textarea'].some(i => e.target.closest(i))) {
+      if (['.select2-container', 'button', 'select', 'input', 'textarea', 'x-select'].some(i => e.target.closest(i))) {
         return;
       }
       e.preventDefault();
@@ -371,8 +389,11 @@
       y1 = e.clientY;
       if (menu.style.marginLeft) { x2 -= parseInt(menu.style.marginLeft); menu.style.marginLeft = null; }
       if (menu.style.marginTop)  { y2 -= parseInt(menu.style.marginTop);  menu.style.marginTop  = null; }
-      menu.style.top  = (menu.offsetTop - y2)    + "px";
-      menu.style.left = (menu.offsetLeft - x2) + "px";
+      const top  = menu.offsetTop - y2;
+      const left = menu.offsetLeft - x2;
+      menu.style.top  = top + "px";
+      menu.style.left = left + "px";
+      onPositionChange({ top, left });
     }
   }
 
@@ -390,16 +411,29 @@
         ApplicationState,
         layerstree:       null,
         layer:            null,
-        layer_style:      null,
         top:              0,
         left:             0,
         context:          null,
         map_coords:       [],
         items:            [], /**@since 4.1.0 store custom items add from plugins/custom.js */
+        hue:              0,
+        saturation:       0,
+        brightness:       1,
+        alpha:            1,
       };
     },
 
     computed: {
+
+      /** Current selection in the color object format used by layer styles. */
+      color() {
+        return colorFromHsv(this.hue, this.saturation, this.brightness, this.alpha);
+      },
+
+      /** Fully saturated hue used as the plane's background. */
+      hueColor() {
+        return colorFromHsv(this.hue, 1, 1).hex;
+      },
 
       edit_url() {
         return ApplicationState.project.getState().edit_url;
@@ -415,8 +449,19 @@
 
     },
 
-    components: {
-      'chrome-picker': ChromeComponent,
+    watch: {
+
+      // Keep the controls aligned when the active layer or its color changes.
+      'layer.color': {
+        deep: true,
+        handler(value) {
+          if (!value) {
+            return;
+          }
+          this.syncColorPicker(value);
+        },
+      },
+
     },
 
     methods: {
@@ -493,7 +538,10 @@
           this.top  = (window.innerHeight / 2) - (this.$refs.menu.clientHeight / 2);
         }
 
-        dragElement(this.$refs.menu);
+        dragElement(this.$refs.menu, ({ top, left }) => {
+          this.top  = top;
+          this.left = left;
+        });
 
         const rect = this.$refs.menu.getBoundingClientRect();
 
@@ -509,7 +557,7 @@
       },
 
       showDownloadMenu(layer) {
-        downloadFeatures({ layer });
+        GUI.downloadFeatures({ layer });
         this.closeMenu();
       },
 
@@ -522,12 +570,92 @@
         this.layerstree   = null;
       },
 
-      onChangeColor(val) {
-        this.layer.color         = val;
-        this.$refs.layer_color.style.backgroundColor = val.hex;
+      /** Synchronize the HSV controls, parsing legacy CSS colors when needed. */
+      syncColorPicker(value) {
+        let color = value;
+        if (!value.rgba) {
+          const context = document.createElement('canvas').getContext('2d');
+          context.fillStyle = value.hex || value;
+          const normalized = context.fillStyle;
+          const values = normalized.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0];
+          let [red, green, blue] = values;
+
+          if (normalized.startsWith('#')) {
+            [red, green, blue] = normalized.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16));
+          }
+
+          const alpha = value.a ?? values[3] ?? 1;
+          const hex = `#${[red, green, blue].map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+          color = { hex, rgba: { r: red, g: green, b: blue, a: alpha }, a: alpha };
+        }
+        if (!color) {
+          return;
+        }
+        Object.assign(this, colorToHsv(color), { alpha: color.rgba?.a ?? color.a });
+      },
+
+      /** Store the current selection and apply it to the active map layer. */
+      emitColor() {
+        this.layer.color = this.color;
+        this.applyLayerColor();
+      },
+
+      onColorPlanePointerDown(event) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        this.updateColorPlane(event);
+      },
+
+      /** Continue updating the plane while a pointer button is held. */
+      onColorPlanePointerMove(event) {
+        if (event.buttons) {
+          this.updateColorPlane(event);
+        }
+      },
+
+      /** Map pointer coordinates to saturation and brightness, clamped to the plane. */
+      updateColorPlane(event) {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        this.saturation = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+        this.brightness = 1 - Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
+        this.emitColor();
+      },
+
+      /** Adjust saturation or brightness by two percent with the arrow keys. */
+      onColorPlaneKeydown(event) {
+        const movement = {
+          ArrowLeft:  [-0.02, 0],
+          ArrowRight: [ 0.02, 0],
+          ArrowUp:    [0,  0.02],
+          ArrowDown:  [0, -0.02],
+        }[event.key];
+
+        if (!movement) {
+          return;
+        }
+
+        event.preventDefault();
+        this.saturation = Math.min(1, Math.max(0, this.saturation + movement[0]));
+        this.brightness = Math.min(1, Math.max(0, this.brightness + movement[1]));
+        this.emitColor();
+      },
+
+      /** Apply the hue slider's degree value while preserving saturation and brightness. */
+      onColorHueInput(event) {
+        this.hue = Number(event.target.value);
+        this.emitColor();
+      },
+
+      /** Apply the opacity slider while preserving the selected HSV color. */
+      onColorOpacityInput(event) {
+        this.alpha = Number(event.target.value);
+        this.emitColor();
+      },
+
+      applyLayerColor() {
+        this.$refs.layer_color.style.backgroundColor = this.layer.color.hex;
         const layer              = GUI.getLayerByName(this.layer.name || '');
         const style              = layer.getStyle();
-        style._g3w_options.color = val;
+        style._g3w_options.color = this.layer.color;
         layer.setStyle(style);
       },
 
@@ -548,8 +676,9 @@
       setLayerPosition(position) {
         if (position !== this.layer.position) {
           this.layer.position = position;
-          GUI.getLayerById(this.layer.id).setZIndex(({ top: GUI.layersCount, bottom: 0 })[position]);
-          GUI.emit('change-layer-position-map', { id: this.layer.id, position, type: this.layer._type });
+          const layer = GUI.getLayerById(this.layer.id);
+          layer.setZIndex(({ top: GUI.layersCount, bottom: 0 })[position]);
+          layer.set('position', position);
           this.closeMenu();
         }
       },
@@ -572,7 +701,7 @@
             { duration: 200, center:     view.getCenter() },
             { duration: 200, resolution: view.getResolution() }
           );
-          view.fit(geometry, { constrainResolution: true, size: GUI.getMap().getSize() });
+          view.fit(geometry);
         } catch(e) {
           console.warn(e);
           GUI.showUserMessage({
@@ -583,94 +712,7 @@
         }
         this.closeMenu();
       },
-
-      /**
-       * @returns {Boolean} whether layer is editable
-       * @since 3.11.0
-       */
-       canEdit(layer) {
-        return layer 
-          ? !layer.external && getCatalogLayerById(layer.id).isEditable() && getCatalogLayerById(layer.id).config.editing?.visible
-          : Object.values(GUI.getPlugin('editing')?.getEditableLayers() || {}).find(l => l.isGeoLayer() && !l.isInEditing());
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      editableGeometryLayers() {
-        return Object.values(GUI.getPlugin('editing')?.getEditableLayers() || {}).filter(l => l.isGeoLayer());
-      },
-
-      /**
-       * @since 3.11.0
-       */
-      async startEditing(layer) {
-        //store toolboxes id 
-        const toolboxes = [];
-        if (layer) {
-          toolboxes.push(layer.id);
-        }
-
-        //In case of no layer, right click on group on TOC
-        //get layers belog to groups that are editable
-        if (!layer && false === this.layerstree?.root) {
-          const traverse = n => {
-            if (n.id && getCatalogLayerById(n.id).isEditable()) { toolboxes.push(n.id) }
-            if (n.nodes) { n.nodes.forEach(traverse); }
-          };
-          traverse(this.layerstree);
-        }
-          
-        this.closeMenu();
-        const editing = GUI.getPlugin('editing');
-        //check if has coordinates
-        if (2 === this.map_coords.length) {
-          try {
-            const project  = ApplicationState.project;
-            const response = await GUI.getData('query:coordinates', {
-              inputs: {
-                coordinates:           this.map_coords,
-                feature_count:         project.state.feature_count || 5,
-                query_point_tolerance: project.getQueryPointTolerance(),
-                layerIds:              [layer.id], //get layerId of editibale layers          
-              },
-              outputs: false //no content is show
-            });
-            if (response?.result && response?.data?.length) {
-
-              if (response?.data[0]?.features?.length) {
-                
-                editing.getToolBoxById(layer.id).start({
-                  filter: { fids: response?.data[0]?.features.map(f => f.getId()).join(',') }
-                });
-                
-              } 
-            }
-          } catch(e) {
-            console.warn('Error running spatial query: ', e);
-          }
-          editing.showPanel({ toolboxes });
-          return;
-
-        }
-
-        //Show all editing panel
-        if (0 === toolboxes.length) {
-          editing.showPanel();
-          return;
-          
-        }
-
-        //show some editing layers 
-        editing.showPanel({ toolboxes });
-        
-        //In case of just on layer in editing, start editing
-        if (1 === toolboxes.length) {
-          editing.startEditing(toolboxes[0]);
-        }
-
-      },
-
+      
       /**
        * @TODO refactor this, almost the same as: `CatalogTree.vue::canZoom(layer))`
        *
@@ -724,10 +766,10 @@
         }
       },
 
-      async setLayerStyle(index) {
+      async setLayerStyle(style) {
         try {
           //change layer style
-          await getCatalogLayerById(this.layer.id).changeStyle(this.layer_style);
+          await getCatalogLayerById(this.layer.id).changeStyle(style);
           ApplicationState.map_theme.theme = null; // @since 4.0.7 on group or layer change , set map_theme null
         } catch (e) {
           console.warn(e);
@@ -789,6 +831,15 @@
           const overflowY    = (ul.offsetHeight + ul.getBoundingClientRect().top) >= (this.$refs.menu.offsetHeight + this.$refs.menu.getBoundingClientRect().top);
           ul.style.top       = ul.offsetHeight > this.$refs.menu.offsetHeight ? 0 : undefined;
           ul.style.left      = this.$refs.menu.offsetWidth -2 + 'px';
+
+          if (ul.classList.contains('g3w-color-submenu')) {
+            ul.style.maxHeight = 'none';
+            ul.style.bottom    = 'auto';
+            ul.style.marginTop = '-5px';
+            ul.style.overflowY = 'visible';
+            return;
+          }
+
           ul.style.maxHeight = this.$refs.menu.offsetHeight + 'px';
           ul.style.bottom    = overflowY ? 0         : undefined;
           ul.style.marginTop = overflowY ? undefined : '-5px';
@@ -863,17 +914,9 @@
        */
       onLayerOpacity() {
         if (this.isExternalImageLayer(this.layer)) {
-          const layer = GUI.getLayerById(this.layer.id);
-          if (layer) {
-            layer.setOpacity(Number(this.layer.opacity));
-            GUI.emit('change-layer-opacity', { id: this.layer.id, opacity: Number(this.layer.opacity), type: this.layer._type });
-          }
+           GUI.getLayerById(this.layer.id)?.setOpacity(Number(this.layer.opacity));
         } else {
-          const layer = getCatalogLayerById(this.layer.id);
-          if (layer) {
-            GUI.emit('layer-change-opacity', { layerId: this.layer.id });
-            layer.change();
-          }
+          getCatalogLayerById(this.layer.id)?.change?.();
         }
 
       },
@@ -1020,7 +1063,7 @@
           e.preventDefault();
         }
         // show our custom context menu
-        if (ctx || (!ctrl && !GUI.getPlugin('editing')?.getLayers?.()?.some?.(l => l.isInEditing()))) {
+        if (ctx || !ctrl) {
           this.map_coords = GUI.getMap().getCoordinateFromPixel([e.pixel[0], e.pixel[1]]);
           GUI.emit('context-menu', e.originalEvent);
         }
@@ -1032,124 +1075,17 @@
   };
 </script>
 
-<style>
-  .context-menu {
-    background: #FAFAFA;
-    border: 1px solid #BDBDBD;
-    border-radius: 3px;
-    display: block;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    position: fixed;
-    min-width: 150px;
-    z-index: 2;
-    color: #000;
-    outline: none;
-    display: flex;
-    flex-direction: column;
-  }
-  .context-menu li ul {
-    position: absolute;
-    width: max-content;
-    order: 1;
-    padding-left: 0;
-    background-color: #FFF;
-    color:#000;
-  }
-  .context-menu li:not(:hover) ul {
-    display: none;
-  }
-  .context-menu li {
-    border-bottom: 1px solid #E0E0E0;
-    margin: 0;
-    padding: 8px 25px 8px 15px;
-    display: flex;
-    flex-direction: row;
-  }
-
-  .context-menu li:not(.title) {
-    align-items: center;
-  }
-
-  .context-menu li i {
-    padding-right: 3px;
-    margin-right: 6px;
-    color: hsl(from var(--skin-color) h s calc(l - 20)) !important;
-  }
-  .context-menu li .click-to-copy {
-    color: #000;
-    opacity: 1;
-    margin-left: 1ch;
-    margin-right: -15px;
-    margin-top: 8px;
-  }
-  .context-menu li .click-to-copy:hover {
-    color: #FFF !important;
-    transform: scale(1.1);
-  }
-  .context-menu li.title {
-    background: transparent !important;
-    font-size: 1.1em;
-    font-weight: bold;
-    border-bottom-width: 3px !important;
-    flex-direction: column;
-    max-width: 250px;
-    cursor: move !important;
-    color: #000 !important;
-    border-bottom-color: var(--skin-color) !important;
-  }
-  .context-menu li:last-child {
-    border-bottom: none;
-  }
-  .context-menu li:hover {
-    color: #fafafa;
-    cursor: pointer;
-    background: hsl(from var(--skin-color) h s calc(l + 10));
-  }
-  .context-menu li .layer-menu-metadata-info {
-    background-color: #FFF ;
-    color:#000;
-    padding: 5px;
-    max-width: 200px;
-    white-space: normal;
-    overflow-y: auto;
-    max-height: 150px;
-  }
-  .context-menu .item-text {
-    margin-left: 3px;
-  }
-  .context-menu :is(ul, li) {
-    list-style-type: none;
-  }
-  .context-menu li.inline-submenu {
-    display: list-item;
-    padding: 0;
-    text-indent: 100%;
-    line-height: 0;
-    overflow: hidden;
-  }
-  .context-menu li.inline-submenu > * {
-    display: none;
-  }
-  .context-menu li.inline-submenu > ul {
-    display: block;
-    position: relative;
-    left: 0 !important;
-    width: 100%;
-    text-indent: 0;
-    line-height: initial;
-  }
-  .context-menu li,
-  .context-menu li.inline-submenu > ul > li {
-    font-weight: bold;
-  }
-  .context-menu li li {
-    font-weight: normal;
-  }
-  
-  .context-menu .sub-contex-menu {
-    border: 1px solid #eee;
-    border-left: 0;
-  }
+<style scoped>
+.g3w-color-picker                         { display: grid; gap: 8px; width: 100%; color: #263238; }
+.g3w-color-picker-heading                 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.g3w-color-picker-label                   { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px; margin: 0; font-weight: 600; }
+.g3w-color-picker output                  { color: #53636b; font: 12px monospace; }
+.g3w-color-picker-plane                   { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 3px; cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
+.g3w-color-picker-plane:focus-visible     { outline: 2px solid var(--skin-focus); outline-offset: 2px; }
+.g3w-color-picker-indicator               { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #1e292e, 0 1px 3px #0008; transform: translate(-50%, -50%); pointer-events: none; }
+.g3w-color-picker input[type="range"]     { grid-column: 1 / -1; width: 100%; margin: 0; cursor: pointer; }
+.g3w-color-picker-hue                     { height: 14px; border-radius: 7px; appearance: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.g3w-color-picker-hue::-webkit-slider-thumb { width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; appearance: none; background: #fff; box-shadow: 0 1px 4px #0008; }
+.g3w-color-picker-hue::-moz-range-thumb   { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0008; }
+.g3w-color-picker-opacity                 { accent-color: var(--skin-color); }
 </style>

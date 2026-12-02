@@ -2,18 +2,45 @@
  * @file Development entry point (app.min.js)
  * @since v3.8
  */
-import { idb }     from 'utils/idb';
-import { waitFor } from 'utils/waitFor';
-import shpwrite    from '@mapbox/shp-write';
+import { idb }         from 'utils/idb';
+import { waitFor }     from 'utils/waitFor';
+import { toShapefile } from 'utils/toShapefile';
 
 // expose global variables
 import 'g3w-globals';
 
+const CONF = require('../config');
+
 // apply dev config overrides (config.js)
-(require('../config').devConfig || (() => { })).call();
+(CONF.devConfig || (() => { })).call();
 
 // print some debug info
 window.g3wsdk.info();
+
+// add a custom PAGELENGTH (ref: Table.vue)
+g3w.constants.PAGELENGTHS.unshift(2);
+
+// override "initConfig->group->plugins" attribute for custom plugin development
+g3w.app.once('initconfig', () => {
+  initConfig.plugins = Object.assign(initConfig.plugins || {}, CONF.plugins.reduce((a, v) => ({ ...a, [v]: { ...initConfig.plugins[v], gid: initConfig.initproject, baseUrl: initConfig.staticurl }}), {}));
+});
+
+// Test MESSAGE sent to "Open in iframe" map control
+g3w.app.once('iframe:message', (w, e) => { w.postMessage({
+  id: null,
+  action: 'app:getcenter',                                        // or 'app:getextent'
+  data: { epsg: 4326 }	
+}, '*') });
+
+g3w.app.once('ready', () => { console.log('ready'); });
+
+// add 20 layer styles
+g3w.app.once('app-ready', () => {
+  g3w.state.project.state.layers.forEach(l => (l.styles || []).push(...Array(20).fill().map((_, i) => ({ name: `style_${i}`, current: false}))));
+});
+
+// dark mode
+localStorage.setItem('map:accessibility:high_contrast', 'true');
 
 // custom header links
 g3w.app.once('initconfig', () => {
@@ -22,7 +49,7 @@ g3w.app.once('initconfig', () => {
     {
       "i18n":   true,
       "icon":   "fas fa-plus",
-      "title":  "mapcontrols.add_layer_control.header",
+      "title":  "Add Layer",
       "type":   "modal",
       "target": "#modal-addlayer",
     },
@@ -63,6 +90,15 @@ g3w.app.on('map:context-menu', menu => {
     const zoom   = Math.round(g3w.app.getMap().getView().getZoom()) || 17;
     return { lat, lon, zoom };
   };
+  menu.items.push({
+    label: 'View on Panoramax',
+    icon: 'fas fa-road',
+    position: 10,
+    cbk: () => {
+      const { lat, lon, zoom } = xyz();
+      window.open(`https://explore.panoramax.fr/?map=${zoom}/${lat}/${lon}`, '_blank');
+    }
+  });
   menu.items.push({
     label: 'View on external map',
     icon: 'external-link',
@@ -156,22 +192,20 @@ g3w.app.once('initconfig', () => {
 
   // DBTM Multiscala
   const url  = "http://www502.regione.toscana.it/geoscopio_qg/cgi-bin/qgis_mapserv?map=dbtm_rt.qgs&"
-  const layers = JSON.parse(localStorage.getItem('externallayers') || '{}');
-  layers[pid]  = layers[pid] || { urls: [], wms: {} , tms: {}};
-  layers[pid]  = {
-    urls: layers[pid].urls.length ? layers[pid].urls : [{ url, id: "DBTM" }],
-    wms: Object.keys(layers[pid].wms).length ? layers[pid].wms : { [url]: [{
-      url,
-      "name":     "DBTM",
-      "layers":   [ "DBTM_DataBaseTopograficoMultiscala" ],
-      "epsg":     "EPSG:25832",
-      "position": "bottom",
-      "visible":  false,
-      "opacity":  1
-    }]},
-    tms: layers[pid].tms ?? {},
-  };
-  localStorage.setItem('externallayers', JSON.stringify(layers));
+  const data = JSON.parse(localStorage.getItem('externallayers') || '{ "urls": [], "data": [] }');
+  data.urls = [...(data.urls || []), ...(data.urls?.some(u => u.url === url) ? [] : [{ url, id: "DBTM", type: 'wms', pid }])];
+  data.data = [...(data.data || []), ...(data.data?.some(l => l.name === 'DBTM') ? [] : [{
+    "type":    'wms',
+    pid,
+    url,
+    "name":     "DBTM",
+    "layers":   [ "DBTM_DataBaseTopograficoMultiscala" ],
+    "epsg":     "EPSG:25832",
+    "position": "bottom",
+    "visible":  false,
+    "opacity":  1,
+  }])];
+  localStorage.setItem('externallayers', JSON.stringify(data));
 
   // piazza-leopoldo.kml
   idb.getItem('externalLayers').then(externalLayers => {
@@ -235,9 +269,8 @@ g3w.app.once('after:setupControls', async () => {
     await setOption('#add_wms_name', wms.id);
     await waitFor(() => q('#modal-addlayer .btn.btn-block.btn-success') && !q('#modal-addlayer .btn.btn-block.btn-success').disabled, 1000);
     q('#modal-addlayer .btn.btn-block.btn-success').click();
-    await waitFor(() => q('#g3w-wms-layers'), 10000);
-    $('#g3w-wms-layers').select2('open');
-    $('#select2-g3w-wms-layers-results li:nth-child(1)').trigger('mouseup');
+    await waitFor(() => q('#g3w-wms-layers ~ table tbody td'), 10000);
+    q('#g3w-wms-layers ~ table tbody td').click();
     await waitFor(() => q('#modal-addlayer menu .btn.btn-success') && !q('#modal-addlayer menu .btn.btn-success').disabled, 1000);
     await setOption('#position-layer', 'bottom');
     await setOption('#g3w-wms-visible', false);
@@ -267,21 +300,11 @@ g3w.app.once('after:setupControls', async () => {
   const zipFile = async name => {
     await waitFor(async () => name in (await idb.getItem('externalLayers')), 1000);
     const externalLayers = await idb.getItem('externalLayers');
-    const blob           = await shpwrite.zip(
+    const blob           = await toShapefile(
       JSON.parse(externalLayers[name].features),
       {
-        outputType:    "blob",
         folder:         name,
         prj:            externalLayers[name].options.crs,
-        types: {
-          point:        name,
-          mulipoint:    name,
-          polygon:      name,
-          multipolygon: name,
-          line:         name,
-          polyline:     name,
-          multiline:    name,
-        },
       }
     );
     return new File([blob], name.replace('.kml', '.zip'), { type: 'application/zip' });
@@ -380,7 +403,7 @@ g3w.app.onafter('showPanel', panel => {
  */
 g3w.app.onafter('addActionsForLayers', (actions, layers) => {
   Object.keys(actions)
-  .filter(id => layers.find(l => id === l.id).editable)
+  .filter(id => layers.find(l => id === l.id)?.editable)
   .forEach(id => {
     //Check only if has primay key value to ge unique feature to edit
     const pkField = g3w.app.getPlugin('editing').getEditingFields(id).find(f => f.pk);
@@ -500,6 +523,9 @@ g3w.app.once('after:setupControls', () => {
                 const OUTPUT                      = document.querySelector('#response');
                 const g3w                         = IFRAME.g3w;
                 const { ApplicationState }        = IFRAME.g3wsdk.core;
+
+                const { waitFor }                 = IFRAME.g3wsdk.core.utils;
+
                 const { GEOMETRY_FIELDS,G3W_FID } = IFRAME.g3wsdk.constant;
                 const { GUI }                     = IFRAME.g3wsdk.gui;
                 const { ol }                      = IFRAME;
@@ -595,9 +621,10 @@ g3w.app.once('after:setupControls', () => {
                   if ('app:ready' !== message.data?.action) {
                     return;
                   }
+                  await waitFor(() => GUI.getPlugin('editing')?.isReady?.());
                   const layers = (message.data?.response?.data?.layers || []);
                   layers
-                    .filter(l  => ApplicationState.project.getLayerById(l.id).isEditable())
+                    .filter(l  => GUI.getPlugin('editing')?.getLayerById(l.id))
                     .forEach(l => layerId.appendChild(Object.assign(document.createElement('option'), { value: l.id, text: l.id })));
                   // initial value
                   if (layers.length) {
@@ -679,7 +706,7 @@ g3w.app.once('after:setupControls', () => {
             if (btn) {
               btn.classList.replace('fa-stop-circle', 'fa-video');
             }
-            g3w.utils.saveBlob(new Blob(chunks, { type: recorder.mimeType }), `video_caupture_${new Date().getTime()}.webm`);
+            g3w.utils.saveBlob(new Blob(chunks, { type: recorder.mimeType }), `video_capture_${new Date().getTime()}.webm`);
             // Stop all video tracks to close the browser sharing popup
             stream.getTracks().forEach(track => track.stop());
           };

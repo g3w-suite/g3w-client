@@ -66,18 +66,9 @@ export class Layer extends Emitter {
 
   #providers = {};
 
-  /**
-   * @TODO check if deprecated
-   * 
-   * ORIGINAL SOURCE: g3w-client/src/map/layers/featuresstore.js@v4.0.0
-   */
-  #features = [];
-
   #relations;
 
   customParams = {};
-
-  #layersstore;
 
   #color;
   
@@ -118,11 +109,9 @@ export class Layer extends Emitter {
     super();
 
     /**
-     * @TODO Move it on  https://github.com/g3w-suite/g3w-client-plugin-editing
+     * @type { string[] } list of events to trigger on layer state change
      */
     this.setters = [
-      'addFeature',
-      'setFeatures',
       'change',
     ];
 
@@ -131,27 +120,36 @@ export class Layer extends Emitter {
       const layer = config;
       config = {
         id:         `layer_${layer.getMultiLayerId()}`,
+        /** @since 4.2.0 */
+        name:       layer.getWMSLayerName(),
         projection: ApplicationState.project.getProjection(),
         format:     layer.getFormat(),
         ...(
           layer.isExternalWMS() && "arcgismapserver" === layer.state?.source?.type
           ? layer.state.source                                                                       // ARCGIS Layer (external)
           : {
-            type:
-              (layer.isCached() && 'tms' === (layer.state.cache_service_type || 'tms') && 'XYZ') ||  // TMS Layer   (cached)
-              (layer.isCached() && 'wmts' === layer.state.cache_service_type && 'WMTS') ||           // WMTS Layer  (cached)
-              (layer.isExternalWMS() && "wmst" === layer.state?.source?.type && 'WMTS') ||           // WMS-T Layer (external)
-              layer.state.type || null,
-            url:               layer.isCached()      ? layer.getCacheUrl() : layer.getWmsUrl(),
-            http_method:       layer.isExternalWMS() ? 'GET'               : layer.getOwsMethod(),
-            extent:            (layer.isCached() && 'tms' === (layer.state.cache_service_type || 'tms') && (layer.state.bbox ? [layer.state.bbox.minx, layer.state.bbox.miny, layer.state.bbox.maxx, layer.state.bbox.maxy] : null)) || layer.state.extent,
-            cache_provider:    layer.state.cache_provider,
-            cache_layer:       layer.state.cache_layer,
-            cache_extent:      layer.state.cache_extent,
-            cache_grid:        layer.state.cache_grid,
-            cache_grid_extent: layer.state.cache_grid_extent,
-          }
-        )
+              type:
+                (layer.isCached() && 'tms' === (layer.state.cache_service_type || 'tms') && 'XYZ') ||  // TMS Layer   (cached)
+                (layer.isCached() && 'wmts' === layer.state.cache_service_type && 'WMTS')          ||  // WMTS Layer  (cached)
+                (layer.state?.ows?.includes('WMTS') && layer.state?.wmtscapabilities && 'WMTS')     ||  /** @since 4.2.0 WMS Layer qgis project*/
+                (layer.isExternalWMS() && "wmst" === layer.state?.source?.type && 'WMTS')          ||  // WMS-T Layer (external)
+                layer.state.type || null,
+              url:               layer.isCached()      ? layer.getCacheUrl() : layer.getWmsUrl(),
+              http_method:       layer.isExternalWMS() ? 'GET'               : layer.getOwsMethod(),
+              extent:            (layer.isCached() && 'tms' === (layer.state.cache_service_type || 'tms') && (layer.state.bbox ? [layer.state.bbox.minx, layer.state.bbox.miny, layer.state.bbox.maxx, layer.state.bbox.maxy] : null)) || layer.state.extent,
+              cache_provider:    layer.state.cache_provider,
+              cache_layer:       layer.state.cache_layer,
+              cache_extent:      layer.state.cache_extent,
+              cache_grid:        layer.state.cache_grid,
+              cache_grid_extent: layer.state.cache_grid_extent,
+              /** @since 4.2.0 */
+              wmtscapabilities:  layer.state?.wmtscapabilities ?? {},
+            }
+        ),
+        /** @since 4.1.1 */
+        servertype:       layer.state.servertype,
+        /** @since 4.1.1 */
+        source:           layer.state.source,
       };
     }
 
@@ -159,7 +157,6 @@ export class Layer extends Emitter {
 
     // Check Layer Type
     if (!options.TYPE) {
-
       // TABLE LAYERS
       if ('NoGeometry' === config.geometrytype && [
         "QGIS virtual",
@@ -236,37 +233,36 @@ export class Layer extends Emitter {
      * @TODO simplify further, some propertiy names seems to be duplicated
      */
     this.state = Object.assign(config, {
-      id:        config.id || getUniqueDomId(),
-      title:     config.title || config.name,
+      id:        config.id    ?? getUniqueDomId(),
+      title:     config.title ?? config.name,
       download:  !!config.download,
       baselayer: !!config.baselayer,
-      fields:    config.fields || {},
+      fields:    config.fields ?? {},
 
       // URLs to get various type of data
       urls:      {
-        query: config.infourl || config.wmsUrl,
+        query: config.infourl || config.wmsUrl || ApplicationState.project.state.WMSUrl,
         ...(config.urls || {}),
         ...(config.baselayer ? {} : {
-            filtertoken: `${window.initConfig.vectorurl}filtertoken/${project.getType()}/${project.getId()}/${config.id}/`,
-            data:        `${window.initConfig.vectorurl}data/${project.getType()}/${project.getId()}/${config.id}/`,
-            shp:         `${window.initConfig.vectorurl}shp/${project.getType()}/${project.getId()}/${config.id}/`,
-            csv:         `${window.initConfig.vectorurl}csv/${project.getType()}/${project.getId()}/${config.id}/`,
-            xls:         `${window.initConfig.vectorurl}xls/${project.getType()}/${project.getId()}/${config.id}/`,
-            gpx:         `${window.initConfig.vectorurl}gpx/${project.getType()}/${project.getId()}/${config.id}/`,
-            gpkg:        `${window.initConfig.vectorurl}gpkg/${project.getType()}/${project.getId()}/${config.id}/`,
-            geotiff:     `${window.initConfig.rasterurl}geotiff/${project.getType()}/${project.getId()}/${config.id}/`,
-            editing:     `${window.initConfig.vectorurl}editing/${project.getType()}/${project.getId()}/${config.id}/`,
-            commit:      `${window.initConfig.vectorurl}commit/${project.getType()}/${project.getId()}/${config.id}/`,
-            config:      `${window.initConfig.vectorurl}config/${project.getType()}/${project.getId()}/${config.id}/`,
-            unlock:      `${window.initConfig.vectorurl}unlock/${project.getType()}/${project.getId()}/${config.id}/`,
+            filtertoken:          `${window.initConfig.vectorurl}filtertoken/${project.getType()}/${project.getId()}/${config.id}/`,
+            data:                 `${window.initConfig.vectorurl}data/${project.getType()}/${project.getId()}/${config.id}/`,
+            shp:                  `${window.initConfig.vectorurl}shp/${project.getType()}/${project.getId()}/${config.id}/`,
+            csv:                  `${window.initConfig.vectorurl}csv/${project.getType()}/${project.getId()}/${config.id}/`,
+            xls:                  `${window.initConfig.vectorurl}xls/${project.getType()}/${project.getId()}/${config.id}/`,
+            gpx:                  `${window.initConfig.vectorurl}gpx/${project.getType()}/${project.getId()}/${config.id}/`,
+            gpkg:                 `${window.initConfig.vectorurl}gpkg/${project.getType()}/${project.getId()}/${config.id}/`,
+            geotiff:              `${window.initConfig.rasterurl}geotiff/${project.getType()}/${project.getId()}/${config.id}/`,
+            commit:               `${window.initConfig.vectorurl}commit/${project.getType()}/${project.getId()}/${config.id}/`,
+            config:               `${window.initConfig.vectorurl}config/${project.getType()}/${project.getId()}/${config.id}/`,
+            unlock:               `${window.initConfig.vectorurl}unlock/${project.getType()}/${project.getId()}/${config.id}/`,
             widget:      {
-              unique: `${window.initConfig.vectorurl}widget/unique/data/${project.getType()}/${project.getId()}/${config.id}/`
+              unique:             `${window.initConfig.vectorurl}widget/unique/data/${project.getType()}/${project.getId()}/${config.id}/`
             },
             /** @since 3.8.0 */
             featurecount:         `${window.initConfig.vectorurl}featurecount/${project.getType()}/${project.getId()}/`,
             editorformstructure : `${window.initConfig.vectorurl}editorformstructure/${project.getType()}/${project.getId()}/`,
             /** @since 3.10.0 */
-            pdf:         `/html2pdf/`,
+            pdf:                  `/html2pdf/`,
           })
       },
 
@@ -277,21 +273,18 @@ export class Layer extends Emitter {
       multilayerid:       config.multilayer, //it used to check if a layer can be grouped with other layers (get map tiles, get feature info)
       projection:         config.projection && config?.projection?.getCode() === config?.crs?.epsg ? config.projection : (config.crs ? ApplicationState.projections.get(config.crs) : undefined),
       attributions:       config.attributions,
-      selected:           config?.selected ?? false,
-      disabled:           config?.disabled ?? false,
+      selected:           config.selected ?? false,
+      disabled:           config.disabled ?? false,
       metadata:           config.metadata,
-      removable:          config?.removable ?? false,
+      removable:          config.removable ?? false,
       source:             config.source,
       styles:             config.styles,
       defaultstyle,
-      infoformats:        config?.infoformats ?? [],
+      infoformats:        config.infoformats ?? [],
       projectLayer:       true,
       geolayer:           "NoGeometry" !== config.geometrytype,
       attributetable:     { pageLength: null },
-      visible:            !!config.visible,
-
-      /** state of if is in editing (setted by editing plugin) */
-      inediting:          false,
+      visible:            config.visible ?? false,
 
       /** Reactive selection attribute */
       selection:          {
@@ -310,7 +303,7 @@ export class Layer extends Emitter {
       },
 
       /** @type { Array<{{ id: string, name: string }}> } since 3.9.0 - array of saved filters */
-      filters:            config?.filters ?? [],
+      filters:            config.filters ?? [],
 
       /** @type {number} since 3.8.0 */
       featurecount:       config.featurecount,
@@ -325,10 +318,10 @@ export class Layer extends Emitter {
       expanded:           config.expanded,
 
       /** @type { boolean } since 3.10.0 - whether to show layer on TOC (default: true) */
-      toc:                config?.toc ?? true,
+      toc:                config.toc ?? true,
 
       /** @since 4.0.0 */
-      legend: config?.legend ?? {
+      legend: config.legend ?? {
         url:        null,
         loading:    false,
         error:      false,
@@ -340,28 +333,28 @@ export class Layer extends Emitter {
       },
 
       /** @type { boolean } whether has more than one category's legend (since 4.0.0) */
-      categories: config?.categories ?? false,
+      categories: config.categories ?? false,
 
       /** @type { boolean } since 4.0.0 */
-      exclude_from_legend: config?.exclude_from_legend ?? true,
+      exclude_from_legend: config.exclude_from_legend ?? true,
 
       /** @since 4.0.0 */
-      external: config?.source?.external,
+      external: config.source?.external,
 
       /** @since 4.0.0 */
-      bbox: config?.bbox,
+      bbox: config.bbox,
 
       /** @since 4.0.0 checked config attribute is passed by vector layer on editing */
       checked: config.checked ?? !!config.visible,
 
       /** @since 4.0.0 */
-      epsg: config?.crs?.epsg,
+      epsg: config.crs?.epsg,
 
       /** @since 4.0.0 */
-      hidden: !!config?.hidden,
+      hidden: config.hidden ?? false,
 
       /** @since 4.0.0 */
-      scalebasedvisibility: !!config?.scalebasedvisibility,
+      scalebasedvisibility: config.scalebasedvisibility ?? false,
 
       /** @since 4.0.0 */
       minscale: config.minscale,
@@ -371,12 +364,12 @@ export class Layer extends Emitter {
 
       /** @since 4.0.0 */
       ows_method: config.ows_method,
-   
-      /** @type {number} opacity range = [0, 100] (since 3.8) */
-      opacity: config.opacity || 100,
 
-      /** cached proxy params (eg. external wms server) */
-      proxyData: { wms: null },
+      /** @type {number} opacity range = [0, 100] (since 3.8) */
+      opacity: config.opacity ?? 100,
+
+      /** cached proxy params (eg. external wms/arcgismapserver server) */
+      proxyData: { wms: null, arcgismapserver: null }, 
 
       /** @since 4.0.0 @type {number } number of preview fields on result */
       max_preview_fields: config.max_preview_fields,
@@ -388,8 +381,8 @@ export class Layer extends Emitter {
       http_params: config.http_params ?? {},
     });
     
-    this.layers          = this.state?.layers ?? []; // store enabled layers (wms)
-    this.showSpinner     = !!this.state.visible;
+    this.layers          = this.state.layers ?? []; // store enabled layers (wms)
+    this.showSpinner     = this.state.visible ?? false;
     this.extent          = this.state.extent;
     this.projection      = this.state.projection;
     this.layer           = null;
@@ -415,10 +408,10 @@ export class Layer extends Emitter {
           /** @type { boolean } loading state (for editing purpose) */
           loading:     false,
           /** @type { string } relation id */ 
-          id:          config.id       || `id_${suffix}`,
+          id:          config.id       ?? `id_${suffix}`,
           /** @type { string } relation name */ 
-          name:        config.name     || `name_${suffix}`,
-          origname:    config.origname || `origname_${suffix}`,
+          name:        config.name     ?? `name_${suffix}`,
+          origname:    config.origname ?? `origname_${suffix}`,
           /** @type { string[] } layerId of father relation */
           father:      config.referencedLayer,
           /** @type { string[] } layerId of child relation */
@@ -426,7 +419,7 @@ export class Layer extends Emitter {
           /** @type { 'MANY' | ONE' | string } relation type */
           type:        config.type,
           /** @since 3.9.0 */
-          editable:    config.editable || false,
+          editable:    config.editable ?? false,
           /** @type { string } since 3.9.0 - relation prefix (for Relation 1:1) */
           prefix:      config.prefix,
           /** BACKCOMP (g3w-admin < v.3.7.0) - father relation field name */
@@ -483,7 +476,7 @@ export class Layer extends Emitter {
         }
 
         // type = { 'ONE' | 'MANY' }
-        if (-1 !== ['ONE','MANY'].indexOf(type)) {
+        if (['ONE','MANY'].includes(type)) {
           const relations = {};
           for (const name in this._relations) {
             if (type === this._relations[name].getType()) {
@@ -531,8 +524,6 @@ export class Layer extends Emitter {
       downloadable:       this.isDownloadable(),
       infoformat:         this.getInfoFormat(),
     });
-
-    this.#layersstore = config.layersstore || null;
 
     // sanitize source url (ie. discard any reserved WMS params)
     if (this.state?.source?.url && !this.isMulti()) {
@@ -673,13 +664,12 @@ export class Layer extends Emitter {
   }
 
   /**
-   * @param relationName
+   * @param name relation name
    * 
    * @returns { * | Array } relation fields
    */
-  getRelationAttributes(relationName) {
-    const relation = this.#relations.find(r => relationName === r.name);
-    return relation?.fields ?? [];
+  getRelationAttributes(name) {
+    return this.#relations.find(r => name === r.name)?.fields ?? [];
   }
 
   /**
@@ -692,8 +682,8 @@ export class Layer extends Emitter {
   getRelationsAttributes() {
     return (this.state.relations || []).reduce((fields, r) => {
       fields[r.name] = r.fields;
-      return fields; },
-    {});
+      return fields; 
+    }, {});
   }
 
   /**
@@ -739,10 +729,10 @@ export class Layer extends Emitter {
   }
 
   /**
-   * @TODO add description
+   * @returns { boolean } whether it has relations
    */
   hasRelations() {
-    return !!this.#relations.getLength();
+    return this.#relations.getLength() > 0;
   }
 
   /******************************************************************************************
@@ -830,7 +820,7 @@ export class Layer extends Emitter {
       /** @example /vector/api/filtertoken/<qdjango>/<project_id>/<qgs_layer_id>/mode=apply&fid=<fid_filter_saved>|name=<name_filter_saved> */
       const response = await XHR.get({
         url:    this.getUrl('filtertoken'),
-        params: { mode: 'apply', fid: filter.fid }
+        params: { mode: 'apply', fid: filter.fid },
       });
       if (response?.data) {
         this.setFilter(false);
@@ -858,7 +848,7 @@ export class Layer extends Emitter {
         url:    this.getUrl('filtertoken'),
         params: {
           mode: 'save',
-          name: await GUI.prompt(_('Save Filter'), this.state.filter.current?.name || '')
+          name: await GUI.prompt(_('Save Filter'), this.state.filter.current?.name || ''),
         }
       });
 
@@ -913,18 +903,20 @@ export class Layer extends Emitter {
     const is_active   = this.state.filter.active;
 
     // there is an active filter --> create a new filter
-    if (is_active) {
+    if (is_active && !has_current) {
       await this.#createToken();
     }
 
-    // there is a current saved filter --> apply filter
-    if (has_current && !is_active) {
+    // there is an active filter --> create a new filter
+    if (has_current && is_active) {
       await this.applyToken(this.state.filter.current);
     }
 
     // there is no current saved filter --> delete it
-    if (!has_current && !is_active) {
+    if (!is_active) {
       await this.deleteToken();
+      //reset current filter 
+      this.state.filter.current = has_current;
     }
 
     return this.state.filter.active;
@@ -1027,11 +1019,11 @@ export class Layer extends Emitter {
       const fids = Array.from(selection);
 
       const { data = {} } = await XHR.post({
-        url:    this.getUrl('filtertoken'),
+        url:         this.getUrl('filtertoken'),
         contentType: 'application/json',
-        data: JSON.stringify(selection.has('__EXCLUDE__')
-          ? { fidsout: fids.filter(id => id !== '__EXCLUDE__').join(',') } // exclude features from selection
-          : { fidsin: fids.join(',') })                                    // include features in selection
+        data:        JSON.stringify(selection.has('__EXCLUDE__')
+                     ? { fidsout: fids.filter(id => id !== '__EXCLUDE__').join(',') } // exclude features from selection
+                     : { fidsin: fids.join(',') })                                    // include features in selection
       });
 
       this.setToken(data.filtertoken);
@@ -1042,7 +1034,9 @@ export class Layer extends Emitter {
   }
 
   /**
-   * @TODO add description
+   * select all features (fids) of current layer
+   * 
+   * @since 4.0.0
    */
   selectAll() {
     this.state.selection.fids.clear();
@@ -1075,7 +1069,7 @@ export class Layer extends Emitter {
    */
   async inverseSelection() {
     const selection = this.state.selection.fids;
-    /** @TODO add description */
+    // invert selection
     if (selection.has('__EXCLUDE__'))  { selection.delete('__EXCLUDE__'); }
     else if (selection.has('__ALL__')) { selection.delete('__ALL__'); }
     else if (selection.size > 0)       { selection.add('__EXCLUDE__'); }
@@ -1113,7 +1107,7 @@ export class Layer extends Emitter {
       }
     }
 
-    /** @TODO add description */
+    // create filter token, if needed
     if (createToken && this.state.filter.active) {
       await this.#createToken();
     }
@@ -1271,24 +1265,6 @@ export class Layer extends Emitter {
   }
 
   /**
-   * [EDITING PLUGIN] Check if layer is in editing
-   *
-   * @returns { boolean }
-   */
-  isInEditing() {
-    return this.state.inediting;
-  }
-
-  /**
-   * [EDITING PLUGIN] Set editing state
-   *
-   * @param {boolean} bool
-   */
-  setInEditing(bool = false) {
-    this.state.inediting = bool;
-  }
-
-  /**
    * @TODO Add description here
    *
    * @returns {*}
@@ -1375,7 +1351,7 @@ export class Layer extends Emitter {
       'QGIS delimitedtext',
       'QGIS wfs',
     ].includes(layerType)) {
-      response = await this.#getFeaturesQGIS({ editing: false }, {
+      response = await this.#getFeaturesQGIS({
         ...custom_params,
         field,
         page,
@@ -1439,13 +1415,14 @@ export class Layer extends Emitter {
    * @param { 0 | 1 }     opts.formatter
    * @param { Array }     opts.field     - Array of object with type of suggest (see above)
    * @param opts.unique
-   * @param opts.fformatter since 3.9.0
-   * @param opts.ffield     since 3.9.1
+   * @param opts.fformatter         since 3.9.0
+   * @param opts.ffield             since 3.9.1
    * @param opts.queryUrl
    * @param opts.ordering
-   * @param opts.autofilter since 3.11.0
-   * @param opts.page       since 3.11.0
-   * @param opts.page_size  since 3.11.0
+   * @param opts.autofilter         since 3.11.0
+   * @param opts.page               since 3.11.0
+   * @param opts.page_size          since 3.11.0
+   * @param opts.otherquerylayerids since 3.11.0
    */
   async getFilterData({
     raw = false,
@@ -1460,6 +1437,7 @@ export class Layer extends Emitter {
     autofilter,
     page,
     page_size,
+    otherquerylayerids,
   } = {}) {
     try {
       const response =  await XHR.post({
@@ -1477,6 +1455,7 @@ export class Layer extends Emitter {
           autofilter,
           page,
           page_size,
+          otherquerylayerids,
         })
       });
 
@@ -1568,7 +1547,7 @@ export class Layer extends Emitter {
    * @returns {*} current project
    */
   getProject() {
-    return this.state.project;
+    return ApplicationState.project;
   }
 
   /**
@@ -1603,7 +1582,7 @@ export class Layer extends Emitter {
   /**
    * Get state layer
    *
-   * @returns {*|{metadata, downloadable: *, attributetable: {pageLength: null}, defaultstyle: *, source, title: *, infoformats: ((function(): *)|*|*[]), featurecount: number, stylesfeaturecount: (number|string|*|{[p: number]: *}), projectLayer: boolean, infoformat: (string|default.watch.infoformat|*), geolayer: boolean, inediting: boolean, disabled: boolean, id: (*|string), selected: boolean, openattributetable: (boolean|boolean), visible: boolean, filters: *[], filter: {current: null, active: boolean}, selection: {active: boolean}, removable: (boolean|*), styles}}
+   * @returns {*|{metadata, downloadable: *, attributetable: {pageLength: null}, defaultstyle: *, source, title: *, infoformats: ((function(): *)|*|*[]), featurecount: number, stylesfeaturecount: (number|string|*|{[p: number]: *}), projectLayer: boolean, infoformat: (string|default.watch.infoformat|*), geolayer: boolean, disabled: boolean, id: (*|string), selected: boolean, openattributetable: (boolean|boolean), visible: boolean, filters: *[], filter: {current: null, active: boolean}, selection: {active: boolean}, removable: (boolean|*), styles}}
    */
   getState() {
     return this.state;
@@ -1662,15 +1641,6 @@ export class Layer extends Emitter {
    */
   getName() {
     return this.state.name;
-  }
-
-  /**
-   * Used by the following plugins "geonotes"
-   * 
-   * @returns {*} origin name
-   */
-  getOrigName() {
-    return this.state.origname;
   }
 
   /**
@@ -1819,11 +1789,11 @@ export class Layer extends Emitter {
     if (this.isMulti() && !this.isXYZ()) {
       return 'application/vnd.ogc.gml';
     }
-    // In the case of NETCDF (qtime series)
-    if (true === this.state.qtimeseries || 'gdal' === this.getSourceType()) {
-      return 'application/json';
+    // external arcgismapserver
+    if (this.state.infoformat && '' !== this.state.infoformat && this.isArcgisMapserver()) {
+      return 'esri/json';
     }
-    if (this.state.infoformat && '' !== this.state.infoformat  && 'wfs' !== ogcService) {
+    if (this.state.infoformat && '' !== this.state.infoformat && 'wfs' !== ogcService) {
       return this.state.infoformat;
     }
     return 'application/vnd.ogc.gml';
@@ -1873,7 +1843,7 @@ export class Layer extends Emitter {
    * @returns {*}
    */
   getAttributeLabel(name) {
-    return (this.getAttributes().find(a => name === a.name) || {}).label;
+    return (this.getAttributes().find(a => name === a.name) || {})?.label;
   }
 
   /**
@@ -1944,15 +1914,10 @@ export class Layer extends Emitter {
 
   }
 
-  /** Load editing features (Read / Write) */
-  async #getFeaturesQGIS(options = {}, params = {}) {
+  /** Load features (Read / Write) for filter (queryby), query */
+  async #getFeaturesQGIS(params = {}) {
     // filter null values
     Object.entries(params).forEach(([key, value]) => { if ([null, undefined].includes(value)) { delete params[key]; } });
-
-    // editing mode
-    if (options.editing) {
-      return await GUI.getPlugin('editing').fetchVectorData(this, options, params);
-    }
 
     // read mode
     const response = await XHR.post({
@@ -2021,6 +1986,63 @@ export class Layer extends Emitter {
     return { count, data, params }
   }
 
+  /**
+   * Retrieve external features (remote ARCGIS Server)
+   *
+   * @since 4.1.1
+   */
+  async #queryArcGIS(opts = {}) {
+     const {
+      layers         = [this],
+      size          = [101, 101],
+      coordinates   = [],
+      resolution,
+    } = opts;
+
+     // get extent for view size
+     const dx         = resolution * size[0] / 2;
+     const dy         = resolution * size[1] / 2;
+     const bbox       = [coordinates[0] - dx, coordinates[1] - dy, coordinates[0] + dx, coordinates[1] + dy];
+     const projection = ApplicationState.project.getProjection() || this.getProjection();
+     const [x, y]     = ('ne' === projection.getAxisOrientation().substr(0, 2) ? [coordinates[1], coordinates[0]] : coordinates);
+     const tolerance  = opts.query_point_tolerance ?? QUERY_POINT_TOLERANCE;
+
+    let response;
+
+    try {
+      response = await layers[0].fetchProxyData('arcgismapserver', {
+        // ref: https://developers.arcgis.com/rest/services-reference/enterprise/identify-map-service/
+        url: `${layers[0].getQueryUrl()}/identify`,
+        params: {
+          f:            "json",
+          geometryType: "esriGeometryPoint",
+          geometry:     `{x: ${x}, y: ${y}}`,
+          layers:       `all:${(layers.map(l => l.getWMSInfoLayerName()) ?? []).join(',')}`,
+          imageDisplay: `${GUI.getMap().getSize().join(',')},${DOTS_PER_INCH}`,
+          mapExtent:    ('ne' === projection.getAxisOrientation().substr(0, 2) ? [bbox[1], bbox[0], bbox[3], bbox[2]] : bbox).join(','),
+          tolerance:    'map' === tolerance.unit ? undefined : tolerance.value
+        },
+        method: layers[0].getOwsMethod(),
+        headers: {
+          'Content-Type': layers[0].getInfoFormat()
+        }
+      });
+    } catch(e) {
+      console.warn(e);
+    }
+
+    return {
+      data: Layer._parse(layers[0].getInfoFormat(), {
+        response,
+        layers,
+        wms:         true,
+        projections: { map: ApplicationState.project.getProjection(), layer: this.getProjection() },
+      }),
+      query: { coordinates, resolution }
+    };
+  }
+
+
   #queryWMS(opts = {}) {
     const {
       layers        = [this],
@@ -2034,7 +2056,7 @@ export class Layer extends Emitter {
     const dy   = resolution * size[1] / 2;
     const bbox = [coordinates[0] - dx, coordinates[1] - dy, coordinates[0] + dx, coordinates[1] + dy];
 
-    const projection = ApplicationState.project.getProjection() || this.getLayer().getProjection();
+    const projection = ApplicationState.project.getProjection() || this.getProjection();
     const tolerance  = opts.query_point_tolerance ?? QUERY_POINT_TOLERANCE;
 
     const url    = layers[0].getQueryUrl();
@@ -2134,23 +2156,6 @@ export class Layer extends Emitter {
       getFeatures: (() => console.log('overwriteby single provider')),
     };
 
-    // QGIS - raw layer data (editing)
-    if ([
-      'data QGIS virtual',       'search QGIS virtual',            'filtertoken QGIS virtual',
-      'data QGIS postgres',      'search QGIS postgres',           'filtertoken QGIS postgres',
-      'data QGIS oracle',        'search QGIS oracle',             'filtertoken QGIS oracle',
-      'data QGIS mssql',         'search QGIS mssql',              'filtertoken QGIS mssql',
-      'data QGIS spatialite',    'search QGIS spatialite',         'filtertoken QGIS spatialite',
-      'data QGIS ogr',           'search QGIS ogr',                'filtertoken QGIS ogr',
-      'data QGIS delimitedtext', 'search QGIS delimitedtext',      'filtertoken QGIS delimitedtext',
-      'data QGIS wfs',           'search QGIS wfs',
-                                 'search QGIS arcgisfeatureserver'
-    ].includes(providerType)) {
-      provider.getFeatures = this.#getFeaturesQGIS.bind(this);
-      provider.query       = this.#queryQGIS.bind(this);
-      provider.getConfig   = () => XHR.get({ url: this.getUrl('config') });
-    }
-
     // GEOJSON
     if (['data G3WSUITE geojson', 'query G3WSUITE geojson'].includes(providerType)) {
       provider.getFeatures = this.#getFeaturesJSON.bind(this);
@@ -2192,7 +2197,6 @@ export class Layer extends Emitter {
       'query QGIS postgresraster',
       'query QGIS vector-tile',
       'query QGIS vectortile',
-      'query QGIS arcgismapserver',
       /** @since 4.0.0 */
       'query QGIS arcgisfeatureserver',
       'query QGIS mdal',
@@ -2201,16 +2205,17 @@ export class Layer extends Emitter {
       provider.query = this.#queryWMS.bind(this);
     }
 
-    return (this.#providers[type] = provider);
-  }
+    // external arcgis mapserver
+    if ('query QGIS arcgismapserver' === providerType && this.state?.source?.external) {
+      provider.query = this.#queryArcGIS.bind(this);
+    }
 
-  /**
-   * @TODO Description
-   *
-   * @returns {*}
-   */
-  getLayersStore() {
-    return this.#layersstore;
+    // internal arcgis mapserver
+    if ('query QGIS arcgismapserver' === providerType && !this.state?.source?.external) {
+      provider.query = this.#queryWMS.bind(this);
+    }
+
+    return (this.#providers[type] = provider);
   }
 
   /**
@@ -2225,26 +2230,6 @@ export class Layer extends Emitter {
         || (this.isFilterable() && 'G3WSUITE' !== this.getServerType())
       )
     );
-  }
-
-  /**
-   * Used by the following plugins: "law"
-   */
-  changeConfigFieldType({ name, type, options = {}, reset = false, }) {
-    const field = this.getFields().find(f => name === f.name);
-    if (field && reset) {
-      field.type = field._type;
-      delete field._type;
-      delete field[`${type}options`];
-      return field.type;
-    }
-
-    if (field && !reset) {
-      field._type             = field.type;
-      field.type              = type;
-      field[`${type}options`] = options;
-      return field._type;
-    }
   }
 
   /**
@@ -2659,7 +2644,7 @@ export class Layer extends Emitter {
    */
   getWMSLayerName({ type = 'map' } = {}) {
     if (this.isRaster()) {
-      const source_layer = this.state?.source?.layers || this.state?.source?.layer;
+      const source_layer = this.state?.source?.layers ?? this.state?.source?.layer;
 
       /** @FIXME add description */
       if (source_layer && this.#hasExternalWMSOrLegend(type)) {
@@ -2682,56 +2667,6 @@ export class Layer extends Emitter {
    */
   setColor(color) {
     this.#color = color;
-  }
-
-  /**
-   * @since 4.1.0 
-   */
-  addFeature(feature) {
-    console.trace('[G3W-LAYER] addFeature is deprecated?');
-    this.#features.push(feature);
-  }
-
-  /**
-   * @TODO check if it unusued
-   * 
-   * @since 4.1.0
-   */
-  setFeatures(features = []) {
-    console.trace('[G3W-LAYER] setFeatures is deprecated?');
-    this.#features = features;
-  }
-  /**
-   * @since 4.1.0
-   */
-  readFeatures() {
-    console.trace('[G3W-LAYER] readFeatures is deprecated?');
-    return this.#features;
-  }
-
-  /**
-   * @TODO Move it on  https://github.com/g3w-suite/g3w-client-plugin-editing
-   * 
-   * @since 4.1.0
-   */
-  getEditor() {
-    return this._editor;
-  }
-
-  /**
-   * @TODO Move it on  https://github.com/g3w-suite/g3w-client-plugin-editing
-   * 
-   * @since 4.1.0
-   */
-  isStarted() {
-    return this._editor?.isStarted()
-  }
-
-  /**
-   * @since 4.1.0
-   */
-  addFeatures(features = []) {
-    features.forEach(f => this.addFeature(f));
   }
 
   /**
@@ -2796,7 +2731,7 @@ export class Layer extends Emitter {
       return this.state.source.url;
     }
 
-    return this.state.wmsUrl;
+    return ApplicationState.project.state.WMSUrl;
   }
 
   /**
@@ -2821,7 +2756,7 @@ export class Layer extends Emitter {
       return;
     }
     if (this.useProxy()) {
-      return this.getSource().layers;
+      return this.getSource().layers ?? [this.getSource().layer]; // FALLBACK: for external ArcGIS server (source)
     }
     if (this.state.wms_use_layer_ids) {
       return this.getId();
@@ -2837,10 +2772,17 @@ export class Layer extends Emitter {
   }
 
   /**
+   * @since 4.2.0
+   */
+  isWcsActive() {
+    return this.isRaster() && Array.isArray(this.state.ows) && this.state.ows.some(t => 'WCS' === t);
+  }
+
+  /**
    * @since 4.1.0
    */
   getWfsUrl() {
-    return this.isRaster() && (ApplicationState.project.state.metadata.wms_url || this.state.wmsUrl);
+    return this.isRaster() && (ApplicationState.project.state.metadata.wms_url || ApplicationState.project.state.WMSUrl);
   }
 
   /**
@@ -2858,7 +2800,7 @@ export class Layer extends Emitter {
    * 
    * @since 4.1.0
    */
-  getLegendUrl(params = {}, opts = { categories: false,  all: false, format: 'image/png', }) {
+  getLegendUrl(opts = { categories: false,  all: false, format: 'image/png', }) {
     if (!this.isRaster()) {
       return;
     }
@@ -2893,7 +2835,7 @@ export class Layer extends Emitter {
       bbox,
       sld_version = '1.1.0',
     } = {
-      ...params,
+      ...window.initConfig?.layout?.legend ?? {},
       ...this.customParams
     };
 
@@ -2928,33 +2870,33 @@ export class Layer extends Emitter {
         'SERVICE=WMS',
         'VERSION=1.3.0',
         'REQUEST=GetLegendGraphic',
-        __('SLD_VERSION=',      sld_version),
-        __('WIDTH=',            width),
-        __('HEIGHT=',           height),
+        __('SLD_VERSION=',      opts.sld_version      ?? sld_version),
+        __('WIDTH=',            opts.width            ?? width),
+        __('HEIGHT=',           opts.height           ?? height),
         __('FORMAT=',           (undefined === opts.format ? 'image/png' : opts.format)),
-        __('TRANSPARENT=',      transparent),
-        __('ITEMFONTCOLOR=',    color),
-        __('LAYERFONTCOLOR=',   color),
-        __('LAYERTITLE=',       layertitle),
-        __('ITEMFONTSIZE=',     itemfontsize || fontsize), //@since 3.11.3 check itemfontsize or fontsize
-        __('CRS=',              crs),
-        __('BBOX=',             ((true === opts.all ? undefined : [false, undefined].includes(opts.all) && bbox && bbox.join(',')))),
-        __('BOXSPACE=',         boxspace),
-        __('LAYERSPACE=',       layerspace),
-        __('LAYERTITLESPACE=',  layertitlespace),
-        __('SYMBOLSPACE=',      symbolspace),
-        __('ICONLABELSPACE=',   iconlabelspace),
-        __('SYMBOLWIDTH=',      (opts.categories && 'application/json' === opts.format ? 16 : symbolwidth)),
-        __('SYMBOLHEIGHT=',     (opts.categories && 'application/json' === opts.format ? 16 : symbolheight)),
-        __('LAYERFONTFAMILY=',  layerfontfamily),
-        __('ITEMFONTFAMILY=',   itemfontfamily),
-        __('LAYERFONTBOLD=',    layerfontbold),
-        __('ITEMFONTBOLD=',     itemfontbold),
-        __('LAYERFONTITALIC=',  layerfontitalic),
-        __('LAYERFONTSIZE=',    layerfontsize),    //@since 3.11.3
-        __('SHOWFEATURECOUNT=', showfeaturecount), //@since 3.11.3
-        __('ITEMFONTITALIC=',   itemfontitalic),
-        __('RULELABEL=',        rulelabel),
+        __('TRANSPARENT=',      opts.transparent      ?? transparent),
+        __('ITEMFONTCOLOR=',    opts.color            ?? color),
+        __('LAYERFONTCOLOR=',   opts.color            ?? color),
+        __('LAYERTITLE=',       opts.layertitle       ?? layertitle),
+        __('ITEMFONTSIZE=',     opts.itemfontsize     ?? itemfontsize ?? fontsize), //@since 3.11.3 check itemfontsize or fontsize
+        __('CRS=',              opts.crs              ?? crs),
+        __('BBOX=',             opts.all ? undefined : (opts.bbox ?? bbox)?.join(',')),
+        __('BOXSPACE=',         opts.boxspace         ?? boxspace),
+        __('LAYERSPACE=',       opts.layerspace       ?? layerspace),
+        __('LAYERTITLESPACE=',  opts.layertitlespace  ?? layertitlespace),
+        __('SYMBOLSPACE=',      opts.symbolspace      ?? symbolspace),
+        __('ICONLABELSPACE=',   opts.iconlabelspace   ?? iconlabelspace),
+        __('SYMBOLWIDTH=',      (opts.categories && 'application/json' === opts.format ? 16 : opts.symbolwidth ?? symbolwidth)),
+        __('SYMBOLHEIGHT=',     (opts.categories && 'application/json' === opts.format ? 16 : opts.symbolheight ?? symbolheight)),
+        __('LAYERFONTFAMILY=',  opts.layerfontfamily  ?? layerfontfamily),
+        __('ITEMFONTFAMILY=',   opts.itemfontfamily   ?? itemfontfamily),
+        __('LAYERFONTBOLD=',    opts.layerfontbold    ?? layerfontbold),
+        __('ITEMFONTBOLD=',     opts.itemfontbold     ?? itemfontbold),
+        __('LAYERFONTITALIC=',  opts.layerfontitalic  ?? layerfontitalic),
+        __('LAYERFONTSIZE=',    opts.layerfontsize    ?? layerfontsize),    //@since 3.11.3
+        __('SHOWFEATURECOUNT=', opts.showfeaturecount ?? showfeaturecount), //@since 3.11.3
+        __('ITEMFONTITALIC=',   opts.itemfontitalic   ?? itemfontitalic),
+        __('RULELABEL=',        opts.rulelabel        ?? rulelabel ?? 'auto'),
         __('LEGEND_ON=',        ctx_legend && ctx_legend.LEGEND_ON),
         __('LEGEND_OFF=',       ctx_legend && ctx_legend.LEGEND_OFF),
         __('STYLES=',           (opts.categories && 'application/json' === opts.format ? encodeURIComponent(this.getCurrentStyle().name) : undefined)),
@@ -3035,19 +2977,6 @@ export class Layer extends Emitter {
   }
 
   /**
-   * Used by the following plugins "iternet", "geonotes"
-   * 
-   * ORIGINAL SOURCE: src/map/layers/vectorlayer.js@v4.0.0
-   * ORIGINAL SOURCE: src/map/layers/imagelayer.js@v4.0.0
-   *
-   * @since 4.1.0
-   */
-  getMapLayer() {
-    console.warn('[G3W-LAYER] getMapLayer is depecrated');
-    return this;
-  }
-
-  /**
    * ORIGINAL SOURCE: src/app/core/layers/baselayer.js@v3.10.0
    * 
    * @param {boolean} withLayers
@@ -3092,7 +3021,7 @@ export class Layer extends Emitter {
     }
 
     // ARCGIS LAYER
-    if ('ARCGISMAPSERVER' === this.config.servertype && ('image' === this.getType() || this.isMulti())) {
+    if (('ARCGISMAPSERVER' === this.config.servertype || this.isArcgisMapserver()) && ('image' === this.getType() || this.isMulti())) {
       olLayer = new ol.layer.Tile({
         extent:  this.state.extent,
         visible: this.state.visible ?? true,
@@ -3135,8 +3064,32 @@ export class Layer extends Emitter {
       });
     }
 
-    // WMTS LAYER
-    if ('WMTS' === this.config.servertype && 'image' === this.getType()) {
+    /** @since 4.2.0 WMTS Layer from qgis layer setting */
+    if ('WMTS' === this.config.type && Object.entries(this.config.wmtscapabilities ?? {}).length > 0) {
+      const { formats, grids } = this.config.wmtscapabilities;
+      const projection         = ol.proj.get(`${grids?.at(0)?.crs }`) ?? ApplicationState.project.getProjection();
+      const projectionExtent   = projection.getExtent();
+      const size               = ol.extent.getWidth(projectionExtent) / 256;
+      const resolutions        = Array.from({ length: grids?.at?.(0)?.levels ?? 18 }, (_, z) => size / Math.pow(2, z));;
+      olLayer = new ol.layer.Tile({
+        source: new ol.source.WMTS({
+          url:             this.state.url,
+          projection,
+          layer:           this.config.name,
+          matrixSet:       `${grids?.at?.(0)?.crs ?? ApplicationState.project.getProjection().getCode()}`,
+          transparent:     false,
+          format:          formats?.at?.(0) ?? 'image/png',
+          style:           'default',
+          tileGrid: new ol.tilegrid.WMTS({
+            origin:      ol.extent.getTopLeft(projectionExtent),
+            resolutions,
+            matrixIds: resolutions.map((_, z) => z),
+          }),
+        })
+      });
+    }
+    // WMTS LAYER servertype
+    if ('WMTS' === this.config.servertype && 0 === Object.entries(this.config.wmtscapabilities ?? {}).length && 'image' === this.getType()) {
       let resolutions, projection = this.state.projection;
 
       if (!projection) {
@@ -3172,7 +3125,6 @@ export class Layer extends Emitter {
         })
       });
     }
-
     // WMTS LAYER (with mapproxy)
     if ('WMTS' === this.state.type && 'mapproxy' === this.state.cache_provider) {
       const resolutions = ol.tilegrid.createXYZ({ extent: this.state.cache_grid_extent }).getResolutions();
@@ -3191,7 +3143,7 @@ export class Layer extends Emitter {
     }
 
     // WMTS LAYER
-    if ('WMTS' === this.config.type && 'mapproxy' !== this.state.cache_provider) {
+    if ('WMTS' === this.config.type && 0 === Object.entries(this.config.wmtscapabilities ?? {}).length && 'mapproxy' !== this.state.cache_provider ) {
       olLayer = new ol.layer.Tile({
         id:            this.state.id,
         name:          undefined,
@@ -3256,6 +3208,38 @@ export class Layer extends Emitter {
       });
     }
 
+    // VECTOR LAYER
+    if ('vector' === this.getType()) {
+      const style = 'G3WSUITE geojson' === `${this.state.servertype} ${this.state.source?.type}` ? this.state.style : (this.state?.editing?.style ?? this.getCustomStyle());
+
+      olLayer = new ol.layer.Vector({
+        id:             this.getId(),
+        __g3w_editable: this.isEditable(), //@since 3.11.0 is a attribute to specify if layer OL is editable or not for G3W-SUITE
+        source:         new ol.source.Vector({ features: new ol.Collection() }),
+        opacity:        !style && /^(Polygon|MultiPolygon)/.test(this.getGeometryType()) ? 0.6 : 1,
+        style:          new ol.style.Style(
+          (style && Object.entries(style || {}).reduce((styles, [type, config]) => Object.assign(styles, {
+            image:  'point'   === type && config.icon ? new ol.style.Icon({ src: config.icon.url, imageSize: config.icon.width }) : undefined,
+            stroke: 'line'    === type                ? new ol.style.Stroke({ color: config.color, width: config.width })         : undefined,
+            fill:   'polygon' === type                ? new ol.style.Fill({ color: config.color })                                : undefined,
+          }), {}))
+          || (/^(Point|MultiPoint)/.test(this.getGeometryType())     && { image: new ol.style.Circle({ fill: new ol.style.Fill({ color: this.getColor() }), radius: 5, })})
+          || (/^(Line|MultiLine)/.test(this.getGeometryType())       && { stroke: new ol.style.Stroke({ color: this.getColor(), width: 3 }) })
+          || (/^(Polygon|MultiPolygon)/.test(this.getGeometryType()) && { stroke: new ol.style.Stroke({ color: '#000', width: 1 }), fill: new ol.style.Fill({ color: this.getColor() }) })
+        ),
+      });
+
+      /** @TODO check if deprecated */
+      if ('G3WSUITE geojson' === `${this.state.servertype} ${this.state.source?.type}`) {
+        XHR.get({ url: this.get('source').url }).then(d => {
+          olLayer.getSource().addFeatures((new ol.format.GeoJSON()).readFeatures(d.results, {
+            featureProjection: this.getProjection().getCode(),
+            dataProjection:    'EPSG:4326',
+          }));
+        });
+      }
+    }
+
     // WMS LAYER
     if (this.isMulti() && !olLayer) {
       olLayer = new ol.layer.Image({
@@ -3283,38 +3267,6 @@ export class Layer extends Emitter {
           },
           imageLoadFunction: ((ApplicationState.iframe && !this.isExternalWMS()) || 'POST' === this.state.http_method) ? this.#fetchTile.bind(this) : undefined,
         })
-      });
-    }
-
-    // VECTOR LAYER
-    if ('vector' === this.getType()) {
-      const style = 'G3WSUITE geojson' === `${this.state.servertype} ${this.state.source?.type}` ? this.state.style : (this.state?.editing?.style ?? this.getCustomStyle());
-
-      olLayer = new ol.layer.Vector({
-        id:             this.getId(),
-        __g3w_editable: this.isEditable(), //@since 3.11.0 is a attribute to specify if layer OL is editable or not for G3W-SUITE
-        source:         new ol.source.Vector({ features: (this?.getEditor?.()?.getEditingSource?.().getFeaturesCollection?.() || []) || new ol.Collection() }),
-        opacity:        !style && /^(Polygon|MultiPolygon)/.test(this.getGeometryType()) ? 0.6 : 1,
-        style:          new ol.style.Style(
-          (style && Object.entries(style || {}).reduce((styles, [type, config]) => Object.assign(styles, {
-            image:  'point'   === type && config.icon ? new ol.style.Icon({ src: config.icon.url, imageSize: config.icon.width }) : undefined,
-            stroke: 'line'    === type                ? new ol.style.Stroke({ color: config.color, width: config.width })         : undefined,
-            fill:   'polygon' === type                ? new ol.style.Fill({ color: config.color })                                : undefined,
-          }), {}))
-          || (/^(Point|MultiPoint)/.test(this.getGeometryType())     && { image: new ol.style.Circle({ fill: new ol.style.Fill({ color: this.getColor() }), radius: 5, })})
-          || (/^(Line|MultiLine)/.test(this.getGeometryType())       && { stroke: new ol.style.Stroke({ color: this.getColor(), width: 3 }) })
-          || (/^(Polygon|MultiPolygon)/.test(this.getGeometryType()) && { stroke: new ol.style.Stroke({ color: '#000', width: 1 }), fill: new ol.style.Fill({ color: this.getColor() }) })
-        ),
-      });
-    }
-
-    /** @TODO check if deprecated */
-    if ('vector' === this.getType() && 'G3WSUITE geojson' === `${this.state.servertype} ${this.state.source?.type}`) {
-      XHR.get({ url: this.get('source').url }).then(d => {
-        olLayer.getSource().addFeatures((new ol.format.GeoJSON()).readFeatures(d.results, {
-          featureProjection: this.getProjection().getCode(),
-          dataProjection:    'EPSG:4326',
-        }));
       });
     }
 
@@ -3540,8 +3492,8 @@ Layer._parse = function(type, params, opts) {
         }, response);
       }
 
-      // fields starting with an invalid key
-      const invalids = response && Array.from(response.matchAll(/qgs:(\d+(?:\.\d+)?)(\w+)/g)).filter((_, i) => 0 === i % 2);
+      // Include every match: self-closing fields have no matching closing tag.
+      const invalids = response && Array.from(response.matchAll(/qgs:(\d+(?:\.\d+)?)(\w+)/g));
 
       // numeric value (integer or float)
       if (invalids) {
@@ -3613,7 +3565,33 @@ Layer._parse = function(type, params, opts) {
             }
           });
 
-          feats = (new ol.format.WMSGetFeatureInfo()).readFeatures(cloned.documentElement.outerHTML);
+          // Reparse serialized elements so regrouped feature members have their XML namespaces.
+          const featureXml = (new DOMParser).parseFromString(cloned.documentElement.outerHTML, 'text/xml');
+          feats = (new ol.format.WMSGetFeatureInfo()).readFeatures(featureXml);
+
+          // OpenLayers retains xsi:nil as an attribute object; convert XML Schema nil values to null.
+          const XSI_NAMESPACE = 'http://www.w3.org/2001/XMLSchema-instance';
+          const members = featureXml.querySelectorAll('FeatureCollection > featureMember');
+          // Features and XML members are matched by their order in the parsed document.
+          feats.forEach((feature, index) => {
+            const fields = [...members[index].lastElementChild.children];
+            fields.forEach((field, fieldIndex) => {
+              const nil = field.getAttributeNS(XSI_NAMESPACE, 'nil')?.trim();
+              // XML Schema accepts both "true" and "1" as nil values.
+              if (!['true', '1'].includes(nil)) return;
+
+              const name = field.localName;
+              const value = feature.get(name);
+              if (!Array.isArray(value)) {
+                feature.set(name, null);
+                return;
+              }
+
+              // Repeated fields are returned as an array in their original XML order.
+              const position = fields.slice(0, fieldIndex).filter(other => other.localName === name).length;
+              value[position] = null;
+            });
+          });
 
           // whether need to re-project features
           const is_reprojected = projections.layer && projections.layer.getCode() !== projections.map.getCode() && feats.length && !!feats[0].getGeometry();
@@ -3669,6 +3647,50 @@ Layer._parse = function(type, params, opts) {
 
       return parsed;
     },
+
+    /**
+     * Handle "esri/json" response for ArcGIS layers
+     * 
+     * @see https://developers.arcgis.com/rest/services-reference/enterprise/identify-map-service/#json-response-syntax
+     * 
+     * @since 4.1.1
+     */
+    'esri/json'({ response = {}, projections, layers } = {}) {
+      const layersId = layers.map(l => l.getWMSLayerName());
+      // handle server errors
+      if (response.error) {
+        GUI.showUserMessage({
+          type:        'warning',
+          textMessage: true,
+          message:     `${layersId.join(',')}: ${response.error.message}`
+        });
+      }
+      // JSON parser
+      const esriFormat = new ol.format.EsriJSON({
+        geometryName: 'geometry',
+        defaultDataProjection: projections.layer || projections.map
+      });
+      // features by layer
+      return (response.results || [])
+        .map(r => esriFormat.readFeature(r))
+        .reduce((acc, feature) => {
+          const g3w_fid = sanitizeFidFeature(feature.getId());
+          const index = feature.getId() === g3w_fid ? 0 : layersId.indexOf(feature.getId());
+          // layer exists
+          if (-1 !== index) {
+            feature.set(G3W_FID, g3w_fid);
+            const props = feature.getProperties();
+            // set fields
+            layers[index]
+              .getFields()
+              .filter(f => f.show && props[f.name] === undefined && props[f.label] !== undefined)
+              .forEach(f => feature.set(f.name, props[f.label]));
+            // insert feature into appropriate layer array
+            acc[index].features.push(feature);
+          }
+          return acc;
+        }, layers.map(layer => ({ layer, features: [] })));
+    }
   });
 
   Parsers['g3w-vector/geojson'] = Parsers['g3w-vector/json']; 

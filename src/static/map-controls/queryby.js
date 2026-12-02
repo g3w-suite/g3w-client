@@ -3,7 +3,6 @@
  * @since 4.1.0
  */
 const { 
-  GEOMETRY_TYPES,
   G3W_FID,
   PAGELENGTHS, 
 }                        = g3w.constants;
@@ -11,7 +10,6 @@ const ApplicationState   = g3w.state;
 const GUI                = g3w.app;
 const MapControl         = g3w.Control;
 const {
-  getCatalogLayerById,
   PickCoordinatesInteraction,
   throttle,
 } = g3w.utils;
@@ -33,22 +31,21 @@ GUI.setupControl.querybyfreehand = function(type) {
 };
 
 const POLYGON_TYPES = [
-  GEOMETRY_TYPES.POLYGON,
-  GEOMETRY_TYPES.POLYGONZ,
-  GEOMETRY_TYPES.POLYGONM,
-  GEOMETRY_TYPES.POLYGONZM,
-  GEOMETRY_TYPES.POLYGON25D,
-  GEOMETRY_TYPES.MULTIPOLYGON,
-  GEOMETRY_TYPES.MULTIPOLYGONZ,
-  GEOMETRY_TYPES.MULTIPOLYGONM,
-  GEOMETRY_TYPES.MULTIPOLYGONZM,
-  GEOMETRY_TYPES.MULTIPOLYGON25D,
+  'MultiPolygon', 'MultiPolygonZ', 'MultiPolygonM', 'MultiPolygonZM', 'MultiPolygon25D',
+       'Polygon',      'PolygonZ',      'PolygonM',      'PolygonZM',      'Polygon25D',
 ];
 
 /**
  * Child interaction controls
  */
 const CONTROLS = {};
+
+/**
+ * Keep child controls out of the map DOM while preserving their interactions.
+ * 
+ * @TODO avoid using inner `new MapControl` instead
+ */
+const FAKE_TARGET = document.createElement('div');
 
 /**
  * Spatial query options
@@ -77,6 +74,7 @@ export class QueryBy extends MapControl {
       ...opts,
       name:        'queryby',
       tipLabel:    'Query area',
+      clickmap:    true, //@since 4.2.0
       enabled:     true,
       cursorClass: null, //store cursorClass of a current sub control enabled (querybbox, etc..)
     });
@@ -103,45 +101,54 @@ export class QueryBy extends MapControl {
         title:     'Query area',
         type:      'tool',
         iconClass: 'info',
-        closable:  false,
+        closable:  true,
         hooks: {
           body: {
             data: () => ({
               types:           this.types,
               type:            this.types[0],
               methods:         ['intersects', 'within'],
-              method:          this.getSpatialMethod(),
+              method:          this.getSpatialMethod() ?? 'intersects',
               layers:          [],
               selectedLayer:   (GUI.getSelectedLayer() || { getId() { return '__ALL__'; } }).getId(), // TODO: use optional chaining instead: GUI.getSelectedLayer()?.getId() || '__ALL__'
               reloading:       true,
             }),
             template: /* html */ `
               <div style="width: 100%;">
-                <!-- DOCS URL -->
-                <a
-                  :href           = "'https://g3w-suite.readthedocs.io/en/v3.9.x/g3wsuite_client.html#map-controls'"
-                  target          = "_blank"
-                  style           = "position: absolute;inset: 1em 1em auto auto;"
-                  data-i18n-title = "Docs"
-                  data-placement  = "bottom"
-                >
-                  <i aria-hidden = "true" class = "fa fa-external-link-alt"></i>
-                </a>
                 <!-- SPATIAL METHOD -->
                 <div style = "padding: 5px;">
-                  <select :search = "false" v-select2 = "'method'">
-                    <option v-for = "method in methods" :value = "method" v-t = "'mapcontrols.queryby.methods.' + method"></option>
-                  </select>
+                  <x-select :value="method" @change="method = $event.target.value">
+                    <x-option v-for="_method in methods" :key="_method" :value="_method">{{ $t(_method) }}</x-option>
+                  </x-select>
                 </div>
                 <!-- QUERY TYPE -->
                 <div style = "padding: 5px;">
-                  <select :search = "false" v-select2 = "'type'" :templateSelection = "templateType" :templateResult = "templateType">
-                    <option v-for = "type in types" :value = "type" v-t = "'mapcontrols.queryby.' + type + '.tooltip'"></option>
-                  </select>
+                  <x-select :value="type" @change="type = $event.target.value">
+                    <x-option v-for="_type in types" :key="_type" :value="_type">
+                      <i :class="({
+                        'querybbox':          'far fa-square',
+                        'querybycircle':      'far fa-circle',
+                        'querybydrawpolygon': 'fas fa-draw-polygon',
+                        'querybypolygon':     'fa fa-hand-pointer',
+                        'querybyfreehand':    'fas fa-pen-fancy',
+                      })[_type]"
+                    ></i>
+                    &nbsp;&nbsp;
+                    {{
+                      $t(({
+                        'querybbox':          'draw a rectangle',
+                        'querybycircle':      'draw a circle',
+                        'querybydrawpolygon': 'draw a polygon',
+                        'querybypolygon':     'select a polygon',
+                        'querybyfreehand':    'freehand',
+                      })[_type])
+                    }}
+                    </x-option>
+                  </x-select>
                 </div>
                 <!-- RADIUS TYPE IN METERS-->
                 <div v-if = "'querybycircle' === type" style = "padding: 5px;">
-                  <label for = "g3w_querybycircle_radius" v-t:pre = "'mapcontrols.querybycircle.label'">[m]</label>
+                  <label for = "g3w_querybycircle_radius">{{ $t('Radius') }} [m]</label>
                   <div style = "display: flex">
                     <input
                       id      = "g3w_querybycircle_radius"
@@ -162,15 +169,41 @@ export class QueryBy extends MapControl {
                 </div>
                 <!-- SELECTED LAYER -->
                 <div style = "padding: 5px;">
-                  <label v-t = "'mapcontrols.queryby.layer'"></label>
-                  <select v-if = "!reloading" ref = "layer" :select2_value = "selectedLayer" v-select2 = "'selectedLayer'" :templateSelection = "templateLayer" :templateResult = "templateLayer">
-                    <option v-t = "all" :value = "'__ALL__'"></option>
-                    <option v-for = "layer in layers" :value = "layer.getId()" :selected = "selectedLayer === layer.getId()">{{ layer.get('name') }}</option>
-                    <option :value = "'__NEW__'" v-t = "'mapcontrols.queryby.new'"></option>
-                  </select>
+                  <label>{{ $t('Selected layer:') }}</label>
+                  <x-select 
+                    v-if    ="!reloading" 
+                    :value  = "selectedLayer" 
+                    @change = "selectedLayer = $event.target.value"
+                    ref     = "layer"
+                    searchable
+                  >
+                    <x-option value="__ALL__">{{ $t(all) }}</x-option>
+                    <x-option v-for="(layer, index) in layers" :key="layer.getId()" :value="layer.getId()">
+                      <i :class="layer.isVisible() ? 'far fa-eye' : 'far fa-eye-slash'"></i>&nbsp;&nbsp;{{ layer.get('name') }}
+                    </x-option>
+                    <x-option value="__NEW__">{{ $t('__NEW__') }}</x-option>
+                  </x-select>
                 </div>
                 <!-- HELP TEXT -->
-                <div ref = "help" v-t = "help"></div>
+                <div>
+                  <ul v-if="'querybypolygon' === type">
+                    <li>{{ $t('Select a (visible) layer.') }}</li>
+                    <li>{{ $t('Click on a geometry within map.') }}</li>
+                  </ul>
+                  <ul v-if="'querybydrawpolygon' === type">
+                    <li>{{ $t('Click on map to add a new vertex') }}</li>
+                    <li>{{ $t('Double click to finish and query layers') }}</li>
+                  </ul>
+                  <ul v-if="'querybbox' === type">
+                    <li>{{ $t('Drag the mouse to draw a rectangle and query layers') }}</li>
+                  </ul>
+                  <ul v-if="'querybycircle' === type">
+                    <li>{{ $t('Click on map to draw circle') }}</li>
+                  </ul>
+                  <ul v-if="'querybyfreehand' === type">
+                    <li>{{ $t('Drag the mouse to draw a polygon and query layers') }}</li>
+                  </ul>
+                </div>
                 <!-- CLEAR SELECTION -->
                 <button 
                   v-if        = "!['__ALL__', '__NEW__'].includes(selectedLayer)" 
@@ -185,8 +218,7 @@ export class QueryBy extends MapControl {
             computed: {
               control()   { return CONTROLS[this.type]; },
               queryable() { return (this.control.layers || []).filter(l => 'querybypolygon' === this.type ? POLYGON_TYPES.includes(l.getGeometryType()) : true); },
-              help()      { return `mapcontrols.${this.type}.help.message`; },
-              all()       { return `mapcontrols.queryby.${(!this.queryable.length || !_hasVisible(this.control)) ? 'none' : 'all'}`; },
+              all()       { return `${(!this.queryable.length || !_hasVisible(this.control)) ? '__NONE__' : '__ALL__'}`; },
               radius:    {
                 get() { return QUERY.radius },
                 set(v) {
@@ -246,7 +278,7 @@ export class QueryBy extends MapControl {
                   }
 
                   // perform request again
-                  if ('__NEW__' !== value && 'querybypolygon' !== this.type) {
+                  if ('__NEW__' !== value) {
                     this.reset();
                   }
                 }
@@ -287,24 +319,6 @@ export class QueryBy extends MapControl {
                 this.control.setEnable(_hasVisible(this.control));
                 this.reloading = false;
               },
-              templateType(state) {
-                if (!state.id) { return state.text }
-                return $(/*html*/`<span><i class="${ ({
-                  'querybbox':          'far fa-square',
-                  'querybycircle':      'far fa-circle',
-                  'querybydrawpolygon': 'fas fa-draw-polygon',
-                  'querybypolygon':     'fa fa-hand-pointer',
-                  'querybyfreehand':    'fas fa-pen-fancy',
-                })[state.id] }"></i>&nbsp;&nbsp;${state.text}</span>`);
-              },
-              templateLayer(state) {
-                if (!state.id || '__NEW__' === state.id) { return state.text; }
-                const externalLayers = GUI.getExternalLayers('vector').map(l => l._externalLayer);
-                const layer = getCatalogLayerById(state.id) || externalLayers.find(l => state.id === l.get('id'));
-                /** @FIXME layer is undefined when removing an external layer */
-                const icon = ('__ALL__' === state.id || !layer ? '' : /*html */ `<i class="${ GUI.getFontClass( layer.isVisible() ? 'eye' : 'eye-close') }"></i>&nbsp;&nbsp;`)
-                return $(/*html*/`<span>${ icon }${ state.text }</span>`);  
-              } 
             },
             mounted() {
               CONTROLS['queryby'].usermessage = this;
@@ -352,6 +366,7 @@ export class QueryBy extends MapControl {
      */
     const control = CONTROLS[type] = new MapControl({
       name:             type,
+      target:           FAKE_TARGET,
       offline:          false,
       visible:          false,
       geometryTypes:    ['querybypolygon','querybydrawpolygon','querybyfreehand'].includes(type) ? POLYGON_TYPES : [],
@@ -490,11 +505,12 @@ export class QueryBy extends MapControl {
         const control = CONTROLS[t];
         return (control.layers || []).map(layer => Vue.watch(
           () => layer.state?.visible ?? layer.visible,
-          () => {
+          async () => {
+            await Vue.nextTick();
+
             // toggle "eye" / "eye-close" icon
-            if (this.usermessage) {
-              $(this.usermessage.$refs.layer).trigger('change');
-            }
+            this.usermessage?.$refs?.layer?.refresh();
+
             // toggle control interaction
             control.setEnable(control.isToggled() && _hasVisible(control));
             control._interaction.setActive(control.getEnable());
@@ -510,7 +526,7 @@ export class QueryBy extends MapControl {
    */
   onSelectLayer(layer) {
 
-    const btn = document.querySelector('.usermessage-content .clear-selected-layer');
+    const btn = document.querySelector('.usermessage-tool .clear-selected-layer');
     if (btn) {
       btn.classList.toggle('hidden', !layer);
     }
@@ -623,18 +639,12 @@ export class QueryBy extends MapControl {
       let data       = [];
       const counts   = {};
       const GEOMETRY = 'querybbox' === type ? ol.geom.Polygon.fromExtent(feature) : feature.getGeometry();
-      const layers   = Object
-        .values(ApplicationState.layers)
-        .flatMap(s =>
-          s.isQueryable()
-            ? s.getLayers({
-                GEOLAYER: true,
-                ...('boolean' === typeof excludeSelected ? { SELECTED: !excludeSelected } : { SELECTED_OR_ALL: true }),
-                QUERYABLE: true,
-                VISIBLE: true
-              })
-            : []
-        );
+      const layers   = ApplicationState.project.getLayers({
+        GEOLAYER: true,
+        ...('boolean' === typeof excludeSelected ? { SELECTED: !excludeSelected } : { SELECTED_OR_ALL: true }),
+        QUERYABLE: true,
+        VISIBLE: true
+      });
       const params = {
         feature_count: ApplicationState.project.state.feature_count || 5,
         filterConfig,
@@ -728,7 +738,7 @@ export class QueryBy extends MapControl {
         },
         usermessage: 'querybbox' !== type && !GEOMETRY && {
           type:    'warning',
-          message: `${layerName} - ${_('mapcontrols.querybypolygon.no_geometry')}`,
+          message: `${layerName} - ${_('No geometry on response')}`,
         } || undefined,
         data,
       });
@@ -759,15 +769,13 @@ function _getAvailableLayers(type) {
   return [...new Set([
 
     // QUERYABLE
-    ...Object.values(ApplicationState.layers)
-        .flatMap(s => s.isQueryable() ? s.getLayers({ GEOLAYER: true, QUERYABLE: true, SELECTED_OR_ALL: true }) : []),
+    ...ApplicationState.project.getLayers({ GEOLAYER: true, QUERYABLE: true, SELECTED_OR_ALL: true }).filter(l => l.state?.geometrytype),
 
     // POLYGONS
     ...GUI.getExternalLayers('vector')
         .map(l => l._externalLayer).filter(l => 'querybypolygon' === type ? POLYGON_TYPES.includes(l.getGeometryType()) : true),
 
     // SELECTED POLYGONS
-    ...Object.values(ApplicationState.layers)
-        .flatMap(s => 'querybypolygon' === type && s.isQueryable() ? s.getLayers({ GEOLAYER: true, QUERYABLE: true, SELECTED_OR_ALL: true }, {}) : []),
+    ...('querybypolygon' === type ? ApplicationState.project.getLayers({ GEOLAYER: true, QUERYABLE: true, SELECTED_OR_ALL: true }, {}).filter(l => l.state?.geometrytype) : []),
   ])];
 }

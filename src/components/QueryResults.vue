@@ -1,5 +1,5 @@
 <!--
-  @file
+  @file Display query results grouped by layer.
   @since v3.7
 -->
 
@@ -23,13 +23,12 @@
         style = "position: relative"
       >
         <li
-          v-for = "layer in state.queried_layers.filter(l => showLayer(l))"
+          v-for = "layer in state.queried_layers.filter(l => this.showLayer(l))"
         >
-          <bar-loader :loading = "layer.loading"/>
+          <div v-if = "layer.loading" class = "bar-loader" style = "border: 0"></div>
           <div class = "box box-primary">
             <div
               class           = "box-header with-border"
-              :class          = "{'mobile': isMobile()}"
               @mouseover.stop = "!isMobile() && highlightLayer(layer, { zoom: false, highlight: true, duration: Infinity })"
               @mouseout.stop  = "!isMobile() && highlightLayer(layer, { zoom: false, highlight: false })"
               @click.stop     = "collapseSidebar"
@@ -48,7 +47,7 @@
               >
                 <!-- OPEN ATTRIBUTE TABLE -->
                 <button
-                  v-if           = "!layer.external"
+                  v-if           = "canOpenAttibuteTable(layer)"
                   type           = "button"
                   @click.stop    = "openAttributeTable(layer)"
                   class          = "action-button"
@@ -68,13 +67,14 @@
               </div>
 
               <!-- LAYER ACTIONS -->
-              <div style = "display: flex; gap: 2.5px; padding-right: 10px;">
+              <div class="query-layer-actions" style = "display: flex; gap: 2.5px; padding-right: 10px;">
                 <!-- INFO FORMATS -->
                 <select
-                  v-if      = "(layer.infoformats || []).length"
-                  class     = "form-control"
-                  @change   = "changeInfoFormat(layer, $event.target.value)"
-                  :disabled = "layer.loading"
+                  v-if        = "(layer.infoformats || []).length"
+                  class       = "form-control"
+                  @change     = "changeInfoFormat(layer, $event.target.value)"
+                  @click.stop = ""
+                  :disabled   = "layer.loading"
                 >
                   <option
                     v-for     = "format in layer.infoformats"
@@ -127,7 +127,7 @@
 
                 <!-- TOGGLE LAYER FEATURES -->
                 <button
-                  v-if           = "layer.external || (!layer.filter.active && layer.source && 'wms' !== layer.source.type && !(state.query && state.query.pagination))"
+                  v-if           = "layer.external || (!layer.filter.active && layer.source && !['wms', 'arcgismapserver'].includes(layer.source.type) && !(state.query && state.query.pagination))"
                   type           = "button"
                   @click.stop    = "addLayerFeaturesToResults(layer)"
                   class          = "action-button"
@@ -195,7 +195,6 @@
               v-if   = "state.layeractiontool[layer.id].component"
               class  = "g3w-layer-action-tools with-border"
               style  = "padding: 5px"
-              :class = "{'mobile': isMobile()}"
             >
               <component
                 :is     = "state.layeractiontool[layer.id].component"
@@ -307,17 +306,19 @@
               </ul>
             </div>
 
-            <div class = "box-body" :class = "{'mobile': isMobile()}">
+            <div class = "box-body">
 
               <!-- LAYER WITH RAW DATA -->
-              <div
+              <iframe
                 v-if   = "layer.rawdata"
-                class  = "queryresults-text-html"
-                :class = "{ text: layer.infoformat === 'text/plain' }"
-                v-html = "layer.rawdata"
-              ></div>
+                :key      = "`${layer.id}_${layer.infoformat}_${(layer.rawdata || '').length}_${(layer.rawdata || '').charCodeAt(0) || 0}`"
+                style     = "width: 100%; border: none;"
+                sandbox   = "allow-same-origin"
+                scrolling = "no"
+                @load     = "setRawdataIframeContent($event, layer)"
+              ></iframe>
 
-              <table v-else class = "table" :class = "{'mobile': isMobile()}">
+              <table v-else class = "table">
                 <tbody v-for = "(feature, index) in layer.features.filter(f => showFeature(layer, f))" :key = "feature.id">
 
                   <!-- ORIGINAL SOURCE: src/components/QueryResultsHeaderFeatureActionsBody.vue@v4.0.0 -->
@@ -335,14 +336,14 @@
                     >
                       <!-- ORIGINAL SOURCE: src/components/QueryResultsActions.vue@v4.0.0 -->
                       <button
-                        v-for                     = "action in state.layersactions[layer.id].filter(action => initAction({ action, layer, feature, index }))" 
+                        v-for                     = "action in getFeatureActions({ actions: state.layersactions[layer.id], layer, feature, index })" 
                         type                      = "button"
                         :key                      = "action.id"
+                        v-if                      = "(action.state && action.state.show) || true"
                         @contextmenu.prevent.stop = ""
                         @click.stop               = "trigger(action, layer, feature, index)"
-                        :class                    = "{'toggled': (action.state || {}).toggled && action.state.toggled[index] }"
+                        :class                    = "{'toggled': (action.state || {}).toggled && action.state.toggled[index], 'disabled' :state.download || !!(action.state || {}).disabled } "
                         class                     = "action-button"
-                        v-disabled                = "state.download || !!(action.state || {}).disabled"
                         :title                    = "action.hint"
                         data-placement            = "top"
                       >
@@ -407,8 +408,9 @@
                         aria-hidden = "true"
                       ></i>
 
-                      <g3w-image
+                      <g3w-field
                         v-else-if = "isPhoto(getLayerField({layer, feature, fieldName: attribute.name})) || isImage(getLayerField({layer, feature, fieldName: attribute.name}))"
+                        field-type = "image"
                         :state    = "getLayerField({layer, feature, fieldName: attribute.name})"
                       />
 
@@ -439,7 +441,7 @@
                     >
                       <!-- LAYER WITH A FORM STRUCTURE -->
                       <!-- @since v3.10.0  Reference to content of feature html response -->
-                      <tabs
+                      <g3w-tabs
                         v-if     = "hasFormStructure(layer)"
                         :fields  = "getQueryFields(layer, feature)"
                         :layerid = "layer.id"
@@ -463,11 +465,11 @@
                             <td class = "attr-label">{{ attribute.label }}</td>
                             <!-- ORIGINAL SOURCE: src/components/QueryResultsTableAttributeFieldValue.vue@v4.0.0 -->
                             <td class = "attr-value" :attribute = "attribute.name">
-                              <g3w-vue   v-if      = "isVue(getLayerField({    layer, feature, fieldName: attribute.name}))" :feature = "feature" :state = "getLayerField({ layer, feature, fieldName: attribute.name })" />
-                              <span      v-else-if = "isSimple(getLayerField({ layer, feature, fieldName: attribute.name}))" v-html = "getLayerField({ layer, feature, fieldName: attribute.name }).value"></span>
-                              <g3w-image v-else-if = "isPhoto(getLayerField({  layer, feature, fieldName: attribute.name}))" :state = "getLayerField({ layer, feature, fieldName: attribute.name })" />
-                              <g3w-image v-else-if = "isImage(getLayerField({  layer, feature, fieldName: attribute.name}))" :state = "getLayerField({ layer, feature, fieldName: attribute.name })" />
-                              <g3w-link  v-else-if = "isLink(getLayerField({   layer, feature, fieldName: attribute.name}))" :state = "{ value: getLayerField({ layer, feature, fieldName: attribute.name }).value }" />
+                              <g3w-field
+                                :field-type = "getFieldType(getLayerField({ layer, feature, fieldName: attribute.name }))"
+                                :feature    = "feature"
+                                :state      = "getLayerField({ layer, feature, fieldName: attribute.name })"
+                              />
                             </td>
                           </tr>
                         </template>
@@ -517,12 +519,12 @@
 
     </div>
 
-    <!-- TODO: SHOW SELECTED LAYER -->
-    <div v-if = "state.query" style="visibility: hidden; position: sticky; bottom: -8px; background: #eee; padding: 8px 0; display: flex; gap: 1em;">
+    <!-- SHOW SELECTED LAYER -->
+    <div style="position: sticky; bottom: -8px; background: #eee; padding: 8px 0; display: flex; gap: 1em;">
       <label style="margin-top: 5px;">{{ $t('Filter by:') }}</label>
-      <select style="flex: 1;">
-        <option v-for = "layer in queryableLayers" :selected = "layer === selectedLayer">{{ layer.getName() }}</option>
-        <option :selected = "!selectedLayer">{{ $t('mapcontrols.queryby.all') }}</option>
+      <select @change = "filterLayerResult($event)" style="flex: 1;">
+        <option v-for = "layer in state.queried_layers" :selected = "layer === selectedLayer" :value = "layer.id">{{ layer.title }}</option>
+        <option :selected = "!selectedLayer" :value = "null">{{ $t('__ALL__') }}</option>
       </select>
     </div>
 
@@ -531,14 +533,10 @@
 
 <script>
   import ApplicationState         from 'g3w-state';
-  import { fieldsMixin }          from 'mixins';
-  import Link                     from 'components/FieldLink.vue';
-  import VueField                 from 'components/FieldVue.vue';
-  import Image                    from 'components/FieldImage.vue'
-  import { toRawType }            from 'utils/toRawType';
+  import G3WField                 from 'components/G3WField.vue';
+  import G3WTabs                  from 'components/G3WTabs.vue';
   import { throttle }             from 'utils/throttle';
   import { getCatalogLayerById }  from 'utils/getCatalogLayerById';
-  import { downloadFeatures }     from 'utils/downloadFeatures';
   import GUI                      from 'g3w-app';
   import { Layer }                from 'g3w-layer';
   import { getAlphanumericProps } from 'utils/getAlphanumericProps';
@@ -563,15 +561,14 @@
         headerActionsCellWidth:      10,
         /** @since 4.1.0 */
         proxied_layers:              [],
+        /** @since 4.2.0 cache feature action visibility to avoid render loops */
+        layer_feature_actions:       {},
       }
     },
 
-    mixins: [fieldsMixin],
-
     components: {
-      'g3w-link':  Link,
-      'g3w-vue':   VueField,
-      'g3w-image': Image,
+      'g3w-field': G3WField,
+      'g3w-tabs':  G3WTabs,
     },
 
     computed: {
@@ -635,9 +632,7 @@
       },
 
       queryableLayers() {
-        return Object.values(ApplicationState.layers)
-          .flatMap(s => s.isQueryable() ? s.getLayers() : [])
-          .filter(l => l.isGeoLayer() && l.isQueryable());
+        return ApplicationState.project.getLayers({ GEOLAYER: true, QUERYABLE: true }) || [];
       },
 
       selectedLayer() {
@@ -647,6 +642,113 @@
     },
 
     methods: {
+      getFieldType(field) {
+        let type = field.type;
+        if ('vue' !== type) {
+          const fieldValue = field.value;
+          const value = Object.prototype.toString.call(fieldValue) === '[object Object]' && !fieldValue.coordinates && !fieldValue.vue ? fieldValue.value : fieldValue;
+          if (!value) {
+            type = 'simple';
+          } else if (value && 'object' === typeof value) {
+            if (value.coordinates) {
+              type = 'geo';
+            } else if (value.vue) {
+              type = 'vue';
+            }
+          } else if (value && Array.isArray(value)) {
+            if (value.length && value[0].photo) {
+              type = 'photo';
+            } else {
+              type = 'simple';
+            }
+          } else if (value.toString().toLowerCase().match(/^(https?:\/\/[^\s]+)\.(png|jpg|jpeg|gif)$/g)) {
+            type = 'photo';
+          } else if (value.toString().match(/^(https?:\/\/[^\s]+)/g)) {
+            type = 'link';
+          } else {
+            type = 'simple';
+          }
+        }
+        return `${type}_field`;
+      },
+
+      isSimple(field) {
+        return 'simple_field' === this.getFieldType(field);
+      },
+
+      isLink(field) {
+        return 'link_field' === this.getFieldType(field);
+      },
+
+      isImage(field) {
+        return 'image_field' === this.getFieldType(field);
+      },
+
+      isPhoto(field) {
+        return 'photo_field' === this.getFieldType(field);
+      },
+
+      isVue(field) {
+        return 'vue_field' === this.getFieldType(field);
+      },
+
+      sanitizeFieldValue(value) {
+        return (Array.isArray(value) && !value.length) ? '' : value;
+      },
+
+      filterLayerResult(e) {
+        console.log(e.target.value)
+        if (e.target.value) {
+          if (this.state.queried_layers.forEach(l => l.show = l.id === e.target.value));
+          return;
+        }
+        this.state.queried_layers.forEach(l => l.show = true);
+      },
+      /**
+       * @since 4.1.1 - Inject layer data raw data within and <iframe>
+       */
+      setRawdataIframeContent(event, layer) {
+        try {
+          const iframe = event?.target;
+          const doc    = iframe?.contentDocument;
+
+          // skip when iframe is not ready
+          if (!doc) {
+            return;
+          }
+
+          // inject html or text contect (within iframe)
+          doc.body.innerHTML = 'text/plain' === layer.infoformat
+            ? /* html */`<pre style="margin:0; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; overflow:hidden hidden;">${String(layer.rawdata || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>`
+            : (layer.rawdata || '');
+
+          // intercept click on links (within iframe)
+          doc.body.addEventListener('click', async e => {
+            const anchor = e.target.closest('a');
+            if (anchor) {
+              e.preventDefault();
+              const url = anchor.getAttribute('href');
+              const ok = await GUI.confirm(`<h4>🚨 ${this.$t('Open external link?')}</h4><p>${url}</p>`);
+              if (ok) {
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }
+            }
+          });
+
+          // html content → keep horizontal scrollbar
+          doc.head.innerHTML = /* html */`<style>
+            html, body { overflow: ${'text/plain' === layer.infoformat ? 'hidden' : 'auto'} hidden; margin: 0; }
+          </style>`;
+
+          // watch for layout changes (within iframe)
+          (new ResizeObserver(([entry]) => {
+            iframe.style.height = `${Math.max(120, Math.ceil(entry.borderBoxSize?.[0]?.blockSize || entry.contentRect.height))}px`;
+          })).observe(doc.documentElement);
+
+        } catch(e) {
+          console.warn(e);
+        }
+      },
 
       /**
        * @returns { boolean } whether can paginate layer results
@@ -729,7 +831,7 @@
       },
 
       showDownloadModal(layer) {
-        downloadFeatures({
+        GUI.downloadFeatures({
           layer,
           features:          layer.features,
           down_with_polygon: 'polygon' === this.state.query.type && `${ this.state.query.fid }`,
@@ -848,6 +950,11 @@
       },
 
       async trigger(action, layer, feature, index) {
+        //In case of action is disbled do nothing
+        if (this.state.download || !!(action.state || {}).disabled) {
+          return;
+        }
+        
         if (action.opened && 'none' === document.getElementById(`${layer.id}_${index}`)?.style?.display) {
           this.toggleFeatureBox(layer, feature);
           await this.$nextTick();
@@ -872,7 +979,18 @@
        * @since 3.9.0
        */
        isJSON(field) {
-        return !this.isVue(field) && this.isSimple(field) && 'Object' === toRawType(field.value);
+        return !this.isVue(field) && this.isSimple(field) && Object.prototype.toString.call(field.value) === '[object Object]';
+      },
+
+      /**
+       * @param layer
+       * 
+       * @returns { boolean } whether can open attribute table for layer
+       * 
+       * @since 4.1.1
+       */
+      canOpenAttibuteTable(layer) {
+        return !layer.external && !getCatalogLayerById(layer.id)?.state?.not_show_attributes_table;
       },
 
       /**
@@ -893,7 +1011,7 @@
       highlightLayer(layer, opts = {}) {
         if (layer.hasgeometry) {
           const features = (layer.features || []).filter(f => GUI.showFeature(layer, f));
-          const async    = document.querySelector('#g3w-view-content')?.classList?.contains?.('full-size');
+          const async    = document.querySelector('#g3w-content')?.classList?.contains?.('full-size');
           GUI.once('asyncFnc.todo', () => {
             let type, geometry;
             const coordinates = features
@@ -1017,7 +1135,7 @@
        * @since 4.1.0 
        */
       async changeInfoFormat(layer, contenttype) {
-        layer.loading = true;
+        layer.loading     = true;
         try {
           const catalog_layer = getCatalogLayerById(layer.id);
 
@@ -1035,12 +1153,12 @@
           catalog_layer.setInfoFormat(layer.infoformat);
 
           const [data] = Layer._parse(contenttype, { layers: [catalog_layer], response });
-
           // parse as raw data
           if (!data.features) {
             layer.features.splice(0);
             await this.$nextTick();
-            layer.rawdata = data.rawdata;
+            layer.rawdata     = data.rawdata;
+            layer.hasgeometry = false;
           }
 
           // parse data
@@ -1057,7 +1175,7 @@
               if (0 === layer.attributes.length) {
                 layer.hasgeometry = !!feature.geometry;
                 GUI.setActionsForLayers([layer]);
-                getAlphanumericProps(feature.attributes).forEach(name => layer.attributes.push({ name, label: name, show: true }));
+                getAlphanumericProps(feature.attributes).forEach(name => layer.attributes.push({ name, label: name, show: true, type: 'varchar' }));
               }
               layer.features.push(feature);
             });
@@ -1068,34 +1186,59 @@
         layer.loading = false;
       },
 
-      /**@since 4.1.0 */
-      async initAction({ action, layer, feature, index } = {}) {
-        let show = true;
+      /**
+       * @returns a cached, per-feature action list.
+       * 
+       * @since 4.2.0
+       */
+      getFeatureActions({ actions = [], layer, feature, index } = {}) {
+        const key = `${layer.id}__${feature?.id ?? index}`;
 
-        //check if action has condition to show action button in feature box header
-        if ('function' === typeof action.condition) {
-          show = await action.condition({ layer, feature });
+        // store it into cache (per layer/feature, to avoid render loops)
+        if (!this.layer_feature_actions[key]) {
+          this.$set(this.layer_feature_actions, key, actions);
+          (async () => {
+            for (const action of actions) {
+              let show = true;
+              // evaluate action visibility (for this feature)
+              if ('function' === typeof action.condition) {
+                try {
+                  show = await action.condition({ layer, feature });
+                } catch(e) {
+                  console.warn(e);
+                  show = false;
+                }
+              }
+              // keep visibility consistent with action state
+              show = show && (undefined === (action.state || {}).show ? true : action.state.show);
+              // init only visible actions
+              if (show && action.init) {
+                action.init({ layer, feature, index, action });
+              }
+              // register cleanup (only for active actions)
+              if (show && 'function' === typeof action.clear) {
+                this.clear_actions.push(() => action.clear({ action, layer, feature }));
+              }
+              // remove hidden actions (from cache)
+              if (!show) {
+                this.layer_feature_actions[key] = this.layer_feature_actions[key].filter(a => a !== action);
+              }
+            }
+          })();
         }
 
-        show = show && (undefined === (action.state || {}).show ? show : action.state.show);
-
-        //check if has init function 
-        if (show && action.init) {
-          action.init({ layer, feature, index, action });
-        }
-
-        //check if action has clear function to clear action state and store it in clear_actions array to be cleared on component destroy
-        if (show && 'function' === typeof action.clear) {
-          this.clear_actions.push(() => action.clear({ action, layer, feature }));
-        }
-
-        return show;
-      }, 
+        // return cached action
+        return this.layer_feature_actions[key];
+      },
     },
 
     watch: {
 
       async 'state.queried_layers'(queried_layers = []) {
+
+        //reset feature actions cache to avoid render loops
+        this.layer_feature_actions = {};
+
         queried_layers.forEach(layer => {
           if (layer.attributes.length <= layer.max_preview_fields && !layer.hasImageField) {
             layer.expandable = false;
@@ -1195,4 +1338,5 @@
   font-weight: bold;
   font-size: 0.8em;
 }
+
 </style>

@@ -9,7 +9,7 @@
  * @since 4.1.0
  */
 
-import { G3W_FID, QUERY_POINT_TOLERANCE }       from 'g3w-constants';
+import { G3W_FID, QUERY_POINT_TOLERANCE, TIMEOUT } from 'g3w-constants';
 import Emitter                                  from 'g3w-emitter';
 import Component                                from 'g3w-component';
 import Panel                                    from 'g3w-panel';
@@ -19,9 +19,9 @@ import { IframeApp }                            from 'g3w-iframe';
 import MapControl                               from 'g3w-control';
 
 import { getUniqueDomId }                       from 'utils/getUniqueDomId';
-import { toRawType }                            from 'utils/toRawType';
 import { getCatalogLayerById }                  from 'utils/getCatalogLayerById';
 import { getAlphanumericProps }                 from 'utils/getAlphanumericProps';
+import { createRelationsUrl }                   from 'utils/createRelationsUrl';
 import { intersects }                           from 'utils/intersects';
 import { within }                               from 'utils/within';
 import { saveBlob }                             from 'utils/saveBlob';
@@ -36,8 +36,8 @@ import { getCatalogLayers }                     from 'utils/getCatalogLayers';
 import { idb }                                  from 'utils/idb';
 import { waitFor }                              from 'utils/waitFor';
 import { debounce }                             from 'utils/debounce';
-import { noop }                                 from 'utils/noop';
 import { groupBy }                              from 'utils/groupBy';
+import { toShapefile }                          from 'utils/toShapefile';
 
 import PickCoordinatesInteraction               from 'interactions/pick-coordinates';
 
@@ -81,12 +81,9 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   #events = {
-    ol:           [],
-    stores:       [], // layers stores
-    unwatches:    [],
-    query:        [],
+    unwatches: [],
+    query:     [],
   };
-
 
   /**
    * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
@@ -99,11 +96,6 @@ export default new (class GUI extends Emitter {
    * <Object> to store relations (key is referenceLayer of relation)
    */
   #relations = {};
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   */
-  plotLayerIds = [];
 
   /**
    * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
@@ -349,14 +341,12 @@ export default new (class GUI extends Emitter {
       'setQueryResponse',
       /** @since 4.1.0 */
       'addActionsForLayers',
+      /** @since 4.2.0 */
+      'addActionsForRelation',
       /** @since 4.1.0 */
       'postRender',
       /** @since 4.1.0 */
-      'editFeature',
-      /** @since 4.1.0 */
       'removeFeatureFromResult',
-      /** @since 4.1.0 */
-      'addHideMap',
       /** @since 4.1.0 */
       'setHidden',
       /** @since 4.1.0 */
@@ -387,6 +377,73 @@ export default new (class GUI extends Emitter {
     this.onLayerLoadError    = this.onLayerLoadError.bind(this);
 
     this._setLegendParams = debounce(this._setLegendParams.bind(this), 1000);
+
+    // BACKOMP for v4.1.x
+    this.hideContent = bool => {
+      console.warn('GUI.hideContent is deprecated. Use GUI.toggleContent instead');
+      const perc = ApplicationState.layout[ApplicationState.layout.__current].rightpanel['h' === ApplicationState.split ? 'width': 'height'];
+      this.toggleContent(!bool);
+      // return previous percentage
+      return perc;
+    };
+
+    this.onafter('addActionsForLayers', (actions, layers) => {
+      layers.filter(layer => layer?.downloads?.length > 0).forEach(layer => {
+        actions[layer.id].push({
+          id: 'downloads',
+          download: true,
+          class: 'fas fa-download',
+          state: { toggled: layer.features.reduce((state, _, index) => Object.assign(state, { [index]: null }), {}) },
+          toggleable: true,
+          hint: 'Downloads',
+          change({ features }) {
+            this.state.toggled = Object.assign({}, this.state.toggled, ...features.map((_, index) => ({ [index]: false })));
+          },
+          cbk: (layer, feature, action, index) => {
+            action.state.toggled[index] = !action.state.toggled[index];
+            this.downloadFeatures({
+              layer,
+              features: [feature],
+              action,
+              index,
+              down_with_polygon: 'polygon' === this.state.query.type && `${this.state.query.fid}`,
+            });
+          },
+        });
+      });
+    });
+
+    this.onafter('addActionsForRelation', (actions, { layer, layerId, relation, fid }) => {
+      const formatMap = { geotiff: 'GeoTiff', shapefile: 'Shp', gpkg: 'Gpkg', gpx: 'Gpx', csv: 'Csv', xls: 'Xls' };
+      const formats = layer.getDownloadFormats().filter(format => 'pdf' !== format).map(format => formatMap[format]).filter(Boolean);
+      if (!formats.length) {
+        return;
+      }
+      actions.push({
+        id: 'download',
+        class: 'fas fa-download',
+        hint: 'Downloads',
+        state: { get disabled() { return ApplicationState.download; } },
+        cbk: () => this.downloadFeatures({
+          layer: layer.state,
+          formats,
+          http_request: format => fetch(createRelationsUrl({
+            layerId,
+            fid,
+            relation,
+            type: format.toLowerCase(),
+          }), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Access-Control-Expose-Headers': 'Content-Disposition',
+            },
+            body: JSON.stringify({ formatter: 1 }),
+            signal: AbortSignal.timeout(TIMEOUT),
+          }),
+        }),
+      });
+    });
   }
 
   /**
@@ -416,7 +473,7 @@ export default new (class GUI extends Emitter {
               style            = "display: flex; justify-content: space-between; align-items: center"
               :data-i18n-title = "sidebar.open ? '' : (component.title || '')"
               data-placement   = "right"
-              @click.prevent   
+              @click.prevent   = ""
             >
               <div>
                 <span v-if = "!sidebar.open"><i :class = "component.icon" :style = "{ color: component.iconColor }"></i></span>
@@ -487,9 +544,9 @@ export default new (class GUI extends Emitter {
         }
         component.mount(sidebarItem.$refs['component-placeholder']);
       }).$mount();
-
       ApplicationState.sidebar.components.push(component);
     }
+    return component;
   }
 
   /**
@@ -522,7 +579,7 @@ export default new (class GUI extends Emitter {
     }));
 
     // G3W-SEARCH
-    this.addComponent(Object.assign(new Component({
+    const comp = this.addComponent(new Component({
       id:         'search',
       visible:     true,
       icon:        "fas fa-search",
@@ -532,120 +589,25 @@ export default new (class GUI extends Emitter {
       service: Object.assign(new Emitter, {
         state: {
           searches: (ApplicationState.project.state.search || []).sort((a, b) => `${a.name}`.localeCompare(b.name)),
-          tools: [],
           /** Retrieve saved searches from local storage */
           querybuildersearches:  ApplicationState.querybuilder?.searches?.[ApplicationState.project.getId()] ?? []
         },
         title:                    ApplicationState.project.state.search_title || "search",
-        addTool(t)                { this.state.tools.push(t); },
-        addTools(tt)              { for (const t of tt) this.addTool(t); },
         showPanel(o)              { return new (require('components/g3w-search')).SearchPanel(o, true) },
         getTitle()                { return this.title },
-        removeTools()             { this.state.tools.splice(0) },
         async stop(d)             { return d },
         removeTool()              {},
       }),
       vueComponentObject: require('components/Search.vue').default,
-    }), {
-      _setOpen: bool => {
-        const search = g3w.app.getComponent('search').getInternalComponent();
-        // autotogle query builder panel when there is no other saved search
-        if (bool && !search.state.searches.length && !search.state.tools.length && !search.state.querybuildersearches.length) {
-          search.showQueyBuilderPanel();
-        }
-      },
     }));
 
-    // G3W-TOOLS
-    this.addComponent(new (function() {
-      const state   = {
-        id:          'tools',
-        icon:        "fas fa-cogs",
-        iconColor:   '#FFE721',
-        toolsGroups: [],
-        visible: false,
-        loading: false
-      };
-    
-      const service = new Emitter({ setters: {
-        addTool(tool, { title, position }) {
-          let group = state.toolsGroups.find(g => g.name === title);
-          if (!group) { group = { name: title, tools: [] }; state.toolsGroups.splice(position, 0, group); }
-          return group.tools.push(Object.assign(tool, {
-            state:  tool.state || ({ type: null, message: null }),
-            action: tool.action || (ACTIONS[tool.type] || noop).bind(null, tool.options)
-          }));
-        },
-        addToolGroup(position, name) {
-          let group = state.toolsGroups.find(g => g.name === name);
-          if (!group) { group = { name, tools: [] }; state.toolsGroups.splice(position, 0, group); }
-          return group;  
-        },
-        addTools(tools, groupName)   { tools.forEach(t => this.addTool(t, groupName)); },
-        removeToolGroup(name)        { state.toolsGroups = state.toolsGroups.filter(g => g.name !== name); },
-        removeTools()                { state.toolsGroups.splice(0); },
-      }});
-    
-      service.state            = state;
-      service.config           = null;
-      service.getState         = () => state;
-      service.reload           = () => { service.removeTools(); };
-      service.setLoading       = (bool = false) => { state.loading = bool; }
-    
-      // static class field
-      service.ACTIONS = ACTIONS;
-    
-      const tools = ApplicationState.project.getState().tools || {};
-    
-      for (let t in tools) {
-        service.addToolGroup(0, t.toUpperCase());
-        service.addTools(
-          tools[t].map(tool => ({ name: tool.name, action: ACTIONS[t].bind(null, tool) })),
-          { position: 0, title: t.toUpperCase() }
-        );
+    comp.onbefore('setOpen', bool => {
+      const search = g3w.app.getComponent('search').getInternalComponent();
+      // autotoggle query builder panel when there is no other saved search
+      if (bool && !search.state.searches.length && !search.state.querybuildersearches.length) {
+        search.showQueryBuilderPanel();
       }
-    
-      const comp = new Component({
-        id:          'tools',
-        icon:        "fas fa-cogs",
-        iconColor:   '#FFE721',
-        title: "tools",
-        service,
-        internalComponent: new (Vue.extend({
-          template: /* html */ `
-            <ul class="g3w-tools treeview-menu">
-              <div v-show = "state.loading" class = "bar-loader"></div>
-              <li v-for="g in state.toolsGroups" :key="g.name">
-                <div class="tool-header"><i class="fas fa-cog"></i><span>{{ g.name }}</span></div>
-                <div :id="g.name + '-tools'" class="tool-box"><g3w-tool v-for="t in g.tools" :key="t.name" :tool="t" /></div>
-              </li>
-            </ul>`,
-          components: { G3wTool: require('components/Tool.vue').default },
-          data: () => ({ state: null }),
-          watch: {
-            async 'state.toolsGroups'(g) {
-              comp.setVisible(g.length > 0);
-              this.$emit('visible', g.length > 0);
-              await g3w.app.isReady();
-              document.querySelector('#g3w-menu #tools').classList.toggle('single', 1 === g.length && 'EDITING' === g[0].name);
-            }
-          },
-        }))(),
-      });
-    
-      comp._setOpen = (b = false) => {
-        comp.internalComponent.state.open = b;
-        if (b) {
-          g3w.app.closeContent();
-        }
-      };
-    
-      return comp;
-    }));
-
-    ApplicationState.catalog.layerstrees.push(
-      ...Object.values(ApplicationState.layers).flatMap(s => s.showOnCatalog() ? ({ tree: s.getLayersTree(), storeid: s.getId() }) : [])
-    );
+    });
 
     this.#CONTENTS = Object.assign(new Component({
       id:                 'contents',
@@ -663,47 +625,42 @@ export default new (class GUI extends Emitter {
     /** @since 3.8.0 */
     this.onbefore('online', () => this.#offlineids.forEach(({ id, enable }) => this.#controls.find(control => id === control.type)?.control?.setEnable(enable)));
 
-    this.getComponent('contents').mount('#g3w-view-content', true);
+    this.getComponent('contents').mount('#g3w-content', true);
 
     ApplicationState.sidebar.width = document.querySelector('.main-sidebar').offsetWidth;;
 
-    // handle main window resize
-    window.addEventListener('resize', () => { requestAnimationFrame(() => { this._layout(); }); });
+    // handle window resize
+    const resize_observer1 = (() => {
+      let frame;
+      return new ResizeObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => { this.resize(); });
+      });
+    })();
+    resize_observer1.observe(document.querySelector('#app'));
 
-    // handle main sidebar resize
-    document.querySelector('.main-sidebar').addEventListener('transitionend', () => { requestAnimationFrame(() => { this._layout(); }); });
+    const resize_observer2 = (() => {
+      let frame;
+      return new ResizeObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => { this.resize(); });
+      });
+    })();
+    resize_observer2.observe(document.querySelector('.main-sidebar'));
 
-    this._layout();
+    // update map state on sidebar toggle 
+    (new MutationObserver(() => {
+      if (ApplicationState.sidebar.open !== !document.body.classList.contains('sidebar-collapse')) {
+        this.resize();
+      }
+    })).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    this.resize();
 
     // remove "permalink_code" from URL
     const url = new URL(window.location);
     url.searchParams.delete('permalink_code');
     window.history.replaceState(null, null, url);
-
-    const sidebarFix = () => {
-      const contents = document.querySelector('#contents');
-      const panel    = document.querySelector('#g3w-view-content');
-
-      contents.style.height = panel.offsetHeight
-        - (panel.querySelector('.close-panel-block')?.offsetHeight || 0)
-        - (panel.querySelector('.content_breadcrumb')?.offsetHeight || 0)
-        - (contents.children[0] ? 50 : 0) + 'px'; // vertical padding
-
-        // workaround for qplotly?
-      if (contents.children[0]) {
-        contents.children[0].style.height = contents.style.height;
-      }
-
-      panel.style.padding = contents.children[0] ? '15px' : null;
-
-      const viewH = window.innerHeight - document.querySelector('.navbar').offsetHeight;
-      document.querySelector(".content-wrapper").style.height = `${viewH}px`;
-      document.querySelector(".main-sidebar").style.height    = `${viewH}px`;
-      document.querySelector(".sidebar-panel").style.height   = `${viewH}px`;
-
-      requestAnimationFrame(sidebarFix);
-    };
-    requestAnimationFrame(sidebarFix);
 
     // initialize iframe services
     if (ApplicationState.iframe) {
@@ -741,8 +698,7 @@ export default new (class GUI extends Emitter {
     if ('catalog' === componentId) {
       return this.#CATALOG;
     }
-    const component = this.getComponent(componentId);
-    return component && component.getService();
+    return this.getComponent(componentId)?.getService?.();
   }
 
   /**
@@ -836,14 +792,13 @@ export default new (class GUI extends Emitter {
     // if request doesn't need to add to a current query result
     if (!output.add && ApplicationState.contentsdata.length > 0) {
       this.#clearState();
-      this.setContent({
+      await this.setContent({
         content:    new Component({
           id:                 'queryresults',
           service:            this,
           vueComponentObject: require('components/QueryResults.vue').default,
         }),
         title:      "Results",
-        crumb:      { title: "Results", trigger: null },
         push:       this.push_content,
         post_title: output.title || '',
         perc:       isMobile.any ? 100 : undefined,
@@ -878,20 +833,21 @@ export default new (class GUI extends Emitter {
       }
 
       // check if data can be shown on query result content
-      if (last && show) {
-        this.#clearState();
-        this.setContent({
+      if (last && show && !output.add) {
+        await this.setContent({
           content:    new Component({
             id:                 'queryresults',
             service:            this,
             vueComponentObject: require('components/QueryResults.vue').default,
           }),
           title:      "Results",
-          crumb:      { title: "Results", trigger: null },
           push:       this.push_content,
           post_title: output.title || '',
           perc:       isMobile.any ? 100 : undefined,
         });
+      }
+
+      if (last && show) {
         this.setQueryResponse(data, { add: !!output.add });
       }
 
@@ -915,23 +871,6 @@ export default new (class GUI extends Emitter {
     this.setLoadingContent(this.showData.reqs.length > 0);
   }
 
-  showForm(options = {}) {
-    const { FormComponent } = require('components/g3w-form');
-    // new instance every time
-    const formComponent = options.formComponent ? new options.formComponent(options) : new FormComponent(options);
-    this.setContent({
-      perc:       options.perc,
-      content:    formComponent,
-      split:      undefined !== options.split ? options.split : 'h',
-      crumb:      options.crumb,
-      push:       !!options.push, //only one (if other deletes previous component)
-      showgoback: !!options.showgoback,
-      closable:   false
-    });
-    // return service
-    return formComponent.getService();
-  }
-
   /**
    *
    * @param pop remove or not content or pop
@@ -949,7 +888,6 @@ export default new (class GUI extends Emitter {
     // remove all content stacks
     if (!pop && !backonclose){
       this.closeContent();
-      this.setModal(false);
     }
   }
 
@@ -987,6 +925,8 @@ export default new (class GUI extends Emitter {
   }
 
   async showPanel(content) {
+    //open sidebar every time is show a panel
+    this.showSidebar();
     //set null to reactivity
     ApplicationState.sidebar.title  = null;
     ApplicationState.sidebar.parent = '#sidebar-panel-placeholder'
@@ -1035,124 +975,141 @@ export default new (class GUI extends Emitter {
     }
   }
 
+  /**
+   * @see https://www.w3schools.com/howto/howto_js_draggable.asp 
+   */
+  #makeDraggable(el) {
+    let x2 = 0, y2 = 0, x1 = 0, y1 = 0;
+
+    el.addEventListener('mousedown', e => {
+      // skip dragging on form elements
+      if (['.select2-container', 'button', 'select', 'input', 'textarea', 'x-select'].some(i => e.target.closest(i))) {
+        return;
+      }
+      e.preventDefault();
+
+      const rect = el.getBoundingClientRect();
+      if (!el.style.top)  el.style.top  = rect.top + "px";
+      if (!el.style.left) el.style.left = rect.left + "px";
+
+      x1 = e.clientX;
+      y1 = e.clientY;
+
+      document.addEventListener('mouseup', mouseUp);
+      document.addEventListener('mousemove', mouseMove);
+    });
+
+    function mouseUp() {
+      document.removeEventListener('mouseup', mouseUp);
+      document.removeEventListener('mousemove', mouseMove);
+    }
+    
+    function mouseMove(e) {
+      e.preventDefault();
+      x2 = x1 - e.clientX;
+      y2 = y1 - e.clientY;
+      x1 = e.clientX;
+      y1 = e.clientY;
+
+      el.style.top  = (parseFloat(el.style.top)  - y2) + "px";
+      el.style.left = (parseFloat(el.style.left) - x2) + "px";
+    }
+  }
+
   async showUserMessage({
     title,
     subtitle,
     message = '',
-    type,
-    position,
+    type = 'tool',
     duration = 3000,
     textMessage = false,
     closable = true,
+    draggable = false,
     autoclose,
     hooks = {},
     iconClass = null, //@since 3.11.0
   } = {}) {
-    if ('tool' !== type) {
-      const dialog = Object.assign(document.createElement('template'), {
-      innerHTML: /* html */ `
-        <dialog class="usermessage-${type}" popover="manual" style = "
-          color: #FFF;
-          line-height: normal;
-          padding: 3px;
-          border: unset;
-          inset: unset;
-          margin: unset;
-          ${ 'position-area' in document.body.style ? 'top: anchor(--g3w-view-map top);' : '' }
-          ${ 'position-area' in document.body.style ? 'left: anchor(--g3w-view-map left);' : '' }
-          ${ 'position-area' in document.body.style ? 'left: anchor(--g3w-view-map left);' : '' }
-          width: ${ApplicationState.map.sizes.width + (document.querySelector('#g3w-view-content')?.classList?.contains?.('full-size') ? ApplicationState.content.sizes.width : 0)}px;
-          /*margin-left: ${document.body.classList.contains('sidebar-collapse') ? '5px' : '40px'};*/
-          animation: fade 0.3s ease-in;
-        ">
-          <form>
-            <div style = "
-                display: flex;
-                align-items: baseline;
-                justify-content: space-between;
-                width: 100%;
-                border-bottom: 2px solid #eee;
-                margin-bottom: 14px;
-              ">
-              <i class = "${g3w.app.getFontClass(iconClass || type)}"></i>
-              <div>
-                <h4 style="font-weight: bold;">${title ? _(title): type.toUpperCase()}</h4>
-                <h5>${subtitle ? _(subtitle): ''}</h5>
-              </div>
-              <button type="button" value="cancel" style="align-self: flex-start;border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;width: 40px;height: 40px;${ closable ? '' : 'visibility:hidden;' }">&times;</button>
-            </div>
-            <div>${ textMessage ? message : _(message) }</div>
-          </form>
-        </dialog>
+
+    const icon = iconClass
+      ? Vue.prototype.$fa(iconClass)
+      : ({
+        tool:    'fas fa-cog',
+        warning: 'fas fa-exclamation-circle',
+        alert:   'fas fa-exclamation-triangle',
+        info:    'fas fa-info-circle',
+        success: 'far fa-check-circle',
+      })[type] || Vue.prototype.$fa(type);
+
+    const dialog = Object.assign(document.createElement('template'), {
+        innerHTML: /* html */ `
+          <dialog class="usermessage-${type}" popover="manual">
+            <form tabindex="0">
+              <header>
+                <i class = "${icon}"></i>
+                <div>
+                  <h4 style="font-weight: bold;">${title ? _(title): type.toUpperCase()}</h4>
+                  ${ subtitle ? `<h5>${_(subtitle)}</h5>` : '' }
+                </div>
+                <button type="button" value="cancel" style="align-self: flex-start;border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;width: 40px;height: 40px;${ closable ? '' : 'visibility:hidden;' }">&times;</button>
+              </header>
+              <div>${ textMessage ? message : _(message) }</div>
+            </form>
+          </dialog>
       `.trim()
       }).content.firstChild;
 
-      const unwatch = Vue.watch(
-          ()    => ApplicationState.map.sizes.width, 
-          width => {
-            dialog.style.width = `${width + (document.querySelector('#g3w-view-content')?.classList?.contains?.('full-size') ? ApplicationState.content.sizes.width : 0)}px`
-          }
-      );
-
-      dialog.addEventListener('close', () => {
-        dialog.remove();
-        unwatch();
-      });
-
-      document.querySelector('.content-wrapper').insertAdjacentElement('afterbegin', dialog);
-      dialog.showPopover();
-
-      // close dialog on x icon
-      dialog.querySelector('button[value="cancel"]').addEventListener('click', () => {
-        dialog.hidePopover();
-      });
-
-      if (autoclose) {
-        const timer = setTimeout(() => {
-          dialog.hidePopover();
-          clearTimeout(timer)
-        }, duration);
-      }
-
-      if (autoclose || closable) {
-        dialog.style.cursor = 'pointer';
-        dialog.addEventListener('click', () => {
-          dialog.hidePopover();
-        });
-      }
-
-      return;
+     // inject custom header component
+    if (hooks['header']) {
+      dialog.querySelector('header').replaceWith((new (Vue.extend(hooks['header']))().$mount()).$el);
     }
 
-    this.closeUserMessage();
+    // inject custom body, footer components
+    [hooks['body'], hooks['footer']]
+      .filter(h => h)
+      .forEach(h => dialog.appendChild((new (Vue.extend(h))().$mount()).$el));  
 
-    await new Promise(res => setTimeout(() => {
-      Object.assign(ApplicationState.usermessage, {
-        id: getUniqueDomId(),
-        show: true,
-        message,
-        textMessage,
-        title,
-        subtitle,
-        position,
-        type,
-        closable,
-        hooks,
-        iconClass,
+    dialog.addEventListener('beforetoggle', e => {
+      if (e.newState === 'closed') {
+        // clean up childs (vue)
+        Array.from(dialog.children).forEach(el => {
+          el.__vue__?.$destroy();
+          el.remove();
+        });
+        dialog.remove();
+      }
+    });
+
+    document.body.append(dialog);
+
+    dialog.showPopover();
+
+    if (draggable || 'tool' === type) {
+      this.#makeDraggable(dialog);
+    }
+
+    // close dialog on x icon
+    dialog.querySelector('button[value="cancel"]').addEventListener('click', () => {
+      dialog.hidePopover();
+    });
+
+    if (autoclose) {
+      const timer = setTimeout(() => {
+        dialog.hidePopover();
+        clearTimeout(timer)
+      }, duration);
+    }
+
+    if ((autoclose || closable) && 'tool' !== type) {
+      dialog.style.cursor = 'pointer';
+      dialog.addEventListener('click', () => {
+        dialog.hidePopover();
       });
-      res();
-    }));
+    }
 
-    return ApplicationState.usermessage;
   }
 
   closeUserMessage() {
-    Object.assign(ApplicationState.usermessage, {
-      id:          null,
-      show:        false,
-      textMessage: false,
-      message:     '',
-    });
+    document.querySelector('.usermessage-tool')?.hidePopover();
   }
 
   /**
@@ -1398,20 +1355,6 @@ export default new (class GUI extends Emitter {
     return ApplicationState.content.contentsdata.length;
   }
 
-  /**
-   * change current content options
-   * @param opts: { title, crumb, text }
-   */
-  setCurrentContentOptions(opts = {}) {
-    const content = ApplicationState.content.contentsdata.at(-1) || null;
-    if (content && opts.title) {
-      content.options.title = opts.title;
-    }
-    if (content && opts.crumb) {
-      content.options.crumb = opts.crumb;
-    }
-  }
-
   getCurrentContent() {
     return ApplicationState.content.contentsdata.at(-1) || null;
   }
@@ -1436,11 +1379,11 @@ export default new (class GUI extends Emitter {
       this.closeUserMessage();
     }
 
-    const panel    = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
+    const panel = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
 
     Object.assign(opts, {
       content:     opts.content || null,
-      title:       opts.title || "",
+      title:       opts.title   || null,
       push:        !!opts.push,
       split:       opts.split || 'h',
       perc:        opts.perc ?? (isMobile.any ? 100 : ('h' === ApplicationState.split ? panel.width: panel.height)),
@@ -1457,7 +1400,6 @@ export default new (class GUI extends Emitter {
       split:        undefined === opts.split       ? null : opts.split,
       closable:     undefined === opts.closable    || opts.closable,
       backonclose:  undefined === opts.backonclose || opts.backonclose,
-      style:        undefined === opts.style       ? {} : opts.style,
       headertools:  undefined === opts.headertools ? [] : opts.headertools,
       showgoback:   undefined === opts.showgoback  || opts.showgoback,
       contentsdata: ApplicationState.contentsdata,
@@ -1505,13 +1447,9 @@ export default new (class GUI extends Emitter {
       ApplicationState.contentsdata.push({ content, options: opts });
     }
 
-    Array
-      .from(contents.internalComponent.$el.children)  // hide other elements but not the last one
-      .forEach((el, i, a) => el.style.display = (i === a.length - 1) ? 'block' : 'none');
-
     contents.setOpen(true);
 
-    await this._layout(true);
+    await this.toggleContent(true);
 
     // automatically hide sidebar on mobile
     if (window.innerWidth < 767) {
@@ -1519,12 +1457,12 @@ export default new (class GUI extends Emitter {
     }  
   }
 
-  // hide content
-  hideContent(bool) {
-    const content_perc = ApplicationState.layout[ApplicationState.layout.__current].rightpanel['h' === ApplicationState.split ? 'width': 'height'];
-    this._layout(!bool);
-    // return previous percentage
-    return content_perc;
+  /**
+   * @param bool whether to show content (right sidebar)
+   */
+  async toggleContent(bool) {
+    document.querySelector('#g3w-content').toggleAttribute('hidden', !bool);
+    await this.resize();
   }
 
   async closeContent() {
@@ -1536,15 +1474,16 @@ export default new (class GUI extends Emitter {
     if (open) {
       this.getComponent('contents').setOpen(false);
       await this.#clearContents();
-      this._layout(false);
+      this.toggleContent(false);
       await Vue.nextTick();
     }
   }
 
   // remove last content from stack
   async popContent() {
+
     // skip when no content data
-    if (0 === ApplicationState.content.contentsdata.length) {
+    if (!ApplicationState.content.contentsdata.length) {
       return Promise.reject();
     }
 
@@ -1568,7 +1507,7 @@ export default new (class GUI extends Emitter {
       await this.#clearContents();
     }
 
-    this._layout(!!opts.perc);
+    this.toggleContent(!!opts.perc);
 
     await Vue.nextTick();
 
@@ -1587,11 +1526,7 @@ export default new (class GUI extends Emitter {
 
     ApplicationState.contentsdata.pop();
 
-    Array
-      .from(this.getComponent('contents').internalComponent.$el.children)       // hide other elements but not the last one
-      .forEach((el, i, a) => el.style.display = (i === a.length - 1) ? 'block' : 'none');
-
-    this._layout();
+    this.resize();
 
     return ApplicationState.contentsdata.at(-1);
   }
@@ -1612,8 +1547,9 @@ export default new (class GUI extends Emitter {
       let x_min, x_max, y_min, y_max, rotation, scale;
       this.setModal(false);
       this.#shadow.listener = this.getMap().on('postcompose', e => {
-        const ctx  = this.getMap().getViewport().querySelector('canvas').getContext('2d');
-        const size = this.getMap().getSize();
+        const ctx     = this.getMap().getViewport().querySelector('canvas').getContext('2d');
+        const size    = this.getMap().getSize();
+        const padding = this.getMap().getView().padding;
         // Inner polygon must be counter-clockwise
         const height = size[1] * ol.has.DEVICE_PIXEL_RATIO;
         const width  = size[0] * ol.has.DEVICE_PIXEL_RATIO;
@@ -1653,7 +1589,8 @@ export default new (class GUI extends Emitter {
           ctx.font = "bold 25px Arial";
           ctx.fillStyle = "#ffffff";
           ctx.textAlign = "center";
-          message.split('\n').forEach((m, i) => ctx.fillText(m, width / 2, (height / 2) + 30 * i));
+          //take in account view padding
+          message.split('\n').forEach((m, i) => ctx.fillText(m, (padding.at(-1) + width) / 2, ((height - padding.at(-2)) / 2) + 30 * i));
         }
         ctx.restore();
       });
@@ -1679,13 +1616,11 @@ export default new (class GUI extends Emitter {
   showSidebar() {
     document.body.classList.add('sidebar-open');
     document.body.classList.remove('sidebar-collapse');
-    ApplicationState.sidebar.open = true;
   }
 
   hideSidebar() {
     document.body.classList.remove('sidebar-open');
     document.body.classList.add('sidebar-collapse');
-    ApplicationState.sidebar.open = false;
   }
 
   getSize({ element, what }) {
@@ -1752,8 +1687,8 @@ export default new (class GUI extends Emitter {
     })).filter(Boolean);
 
     const layersstree = traverse(
-      project.getLayersStore().state.layerstree[0].nodes, // current state
-      project.state.layerstree,                           // original state
+      project.state.layerstree[0].nodes, // current state
+      project.config.layerstree,         // original state
     ).filter(Boolean);
 
     let response = await (await fetch('/api/embed/', {
@@ -1881,86 +1816,87 @@ export default new (class GUI extends Emitter {
   }
 
   /**
-   * load components of viewport after right size setting
-   * 
-   * ORIGINAL SOURCE: src/services/viewport.js@v3.10.2
+   * Called on DOM resize
    */
-  async _layout(param) {
+  async resize() {
+    const app      = document.querySelector('#app');
+    const content  = document.querySelector('#g3w-content');
+    const navbar   = document.querySelector('.navbar');
+    const contents = document.querySelector('#contents');
+    const sidebar  = document.querySelector('.main-sidebar');
+    const footer   = document.querySelector('#map_footer');
 
-    // whether to show secondary (content)
-    if ('boolean' === typeof param) {
-      this._layout.secondary = param;
-    }
+    const W        = app.getBoundingClientRect().width;
+    const H        = window.innerHeight - navbar.offsetHeight;
 
-    const sec =  this._layout.secondary;
+    const panel    = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
 
-    const layout = ApplicationState.layout;
-
-    const contents        = document.querySelector('#contents');
-    const content_wrapper = document.querySelector('.content-wrapper');
-    const viewW           = document.querySelector('#app').getBoundingClientRect().width - document.querySelector(".main-sidebar").getBoundingClientRect().width - document.querySelector('.main-sidebar').getBoundingClientRect().left - window.scrollX;
-    const viewH           = window.innerHeight - document.querySelector('.navbar').offsetHeight;
-    const panel           = layout[layout.__current].rightpanel;
-
-    const opts = {
-      split: ApplicationState.split,
-      ...(ApplicationState.contentsdata.at(-1)?.options || {}),
-    };
-
-    const h_split = 'h' === opts.split;
-    const v_split = 'v' === opts.split;
-
-    content_wrapper.style.flexDirection  = h_split ? 'row' : 'column';
-    content_wrapper.style.justifyContent = 'space-between';
-
-    const is_full = 100 === opts.perc || (h_split ? panel.width_100 : panel.height_100);
+    const h_split  = 'h' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
+    const v_split  = 'v' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
+    const is_full  = 100 === ApplicationState.contentsdata.at(-1)?.options?.perc || (h_split ? panel.width_100 : panel.height_100);
 
     // percentage of secondary view (content)
-    const scale = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
+    const scale    = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
 
     contents.parentElement.classList.toggle('full-size', is_full);
-    
 
-    // size "content"
+    ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
+
+    // reset scrollbars position (mobile ⇄ desktop)
+    app.scrollTo(0,0);
+
+    // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  h_split ? (sec ? Math.max((viewW * scale), 200) : 0) : (sec ? viewW : 0),
-      height: v_split ? (sec ? Math.max((viewH * scale), 200) : 0) : (sec ? viewH : 0),
-    });
+      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar.offsetWidth : 0) : W),
+      height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight : 0) : H - footer.offsetHeight) } 
+    );
 
-    // size "map"
-    Object.assign(ApplicationState.map.sizes, {
-      width:  viewW - (h_split ? ApplicationState.content.sizes.width : 0),
-      height: viewH - (v_split ? ApplicationState.content.sizes.height : 0),
-    });
+    // resize floating elements (sidebars, navbar, footer)
+    document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
+    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width                        : 0}px`);
+    document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
+    document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar.offsetWidth                                         : 0}px`);
 
-    // size full (when mobile menu is open) 
-    if (document.body.classList.contains('sidebar-open') && window.innerWidth < 767) {
-      Object.assign(ApplicationState.map.sizes, {
-        width:  window.innerWidth,
-        height: window.innerHeight,
-      });
-    }
+    // map controls layout vars (decoupled from map view padding vars)
+    const controls_top       = 5;
+    const controls_right     = (h_split && !content.hidden ? ApplicationState.content.sizes.width : 0) + 5;
+    const controls_bottom    = v_split ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight;
+    const controls_maxheight = Math.max(H - controls_top - controls_bottom, 0);
 
-    // resize "content" (after vue state is updated)
+    document.body.style.setProperty('--g3w-controls-top', `${controls_top}px`);
+    document.body.style.setProperty('--g3w-controls-right', `${controls_right}px`);
+    document.body.style.setProperty('--g3w-controls-bottom', `${controls_bottom}px`);
+    document.body.style.setProperty('--g3w-controls-max-height', `${controls_maxheight}px`);
+
+    // wait DOM repaint (after vue state is updated)
     await Vue.nextTick();
 
     // resize "map"
-    this.layout({
-      width:  ApplicationState.map.sizes.width,
-      height: ApplicationState.map.sizes.height
-    });
+    if (this.#map && W > 0 && H > 0) {
+      this.getMap().updateSize();
+      this.state.bbox       = this.getMapBBOX();
+      this.state.resolution = this.#map.getView().getResolution();
+      this.state.center     = this.#map.getView().getCenter();
+    }
 
-    ApplicationState.contentsdata.forEach(d => {                           // re-layout each component stored into the stack
-      try {
-        if ('function' == typeof d.content.layout) {
-          d.content.layout(ApplicationState.content.sizes.width, contents.style.height.replace('px',''));
-        }
-      } catch(e) {
-        this.showUserMessage({ type: 'warning', message: e.toString(), autoclose: true });
-        setTimeout(() => this._layout(), 1000);
-      }
-    });
-    
+    this.setHidden(W <= 0 || H <= 0);
+
+    const padding = [
+      // TODO: move `#map` container underneath the top `.navbar` element (NB: it will break `--g3w-map` anchor?) 
+      0, // parseFloat(document.body.style.getPropertyValue('--mt'))
+      parseFloat(document.body.style.getPropertyValue('--mr')),
+      parseFloat(document.body.style.getPropertyValue('--mb')),
+      parseFloat(document.body.style.getPropertyValue('--ml'))
+    ];
+
+    // init "map"
+    if (!this.#map) {
+      await this.#initMap({ padding });
+    }
+
+    // update map padding
+    this.getMap().getView().padding = padding;
+
     this.emit('resize');
 
     window.localStorage.setItem('SIDEBAR', JSON.stringify(panel));
@@ -1973,23 +1909,21 @@ export default new (class GUI extends Emitter {
    * @returns {string}
    */
   #errorToMessage(error) {
-    const type = toRawType(error);
-
-    if ('Error' === type) {
+    if (error instanceof Error || '[object Error]' === Object.prototype.toString.call(error)) {
       return `CLIENT - ${error.message}`;
     }
 
-    if ('Object' === type && error.responseJSON && false === error.responseJSON.result) {
+    if (Array.isArray(error)) {
+      return error.map(error => this.#errorToMessage(error)).join(' ');
+    }
+
+    if (false === error?.responseJSON?.result) {
       const e = error.responseJSON.error;
       return `${(e.code || '').toUpperCase()} ${e.data || ''} ${e.message || '' }`;
     }
 
-    if ('Object' === type && error.responseText) {
+    if (error?.responseText) {
       return error.responseText;
-    }
-
-    if ('Array' === type) {
-      return error.map(e => this.#errorToMessage(e)).join(' ');
     }
 
     return error || 'server_error';
@@ -1999,14 +1933,15 @@ export default new (class GUI extends Emitter {
    * clear all stacks
    */
   async #clearContents() {
-    await Promise.allSettled((ApplicationState.contentsdata || []).map(async d => {
-      if (d.content instanceof Component || d.content instanceof Panel) {
-        await d.content.unmount();
-      } else {
-        let parent = this.getComponent('contents').parent;
-        ('string' === typeof parent ? document.querySelector(parent) : parent)?.replaceChildren(); // removes all children
-      }
-    }));
+    await Promise.allSettled((ApplicationState.contentsdata || [])
+      .map(async d => {
+        if (d.content instanceof Component || d.content instanceof Panel) {
+          await d.content.unmount();
+        } else {
+          const parent = this.getComponent('contents').parent;
+          ('string' === typeof parent ? document.querySelector(parent) : parent)?.replaceChildren(); // removes all children
+        }
+      }));
     ApplicationState.contentsdata.splice(0, ApplicationState.contentsdata.length);
   }
 
@@ -2186,7 +2121,7 @@ export default new (class GUI extends Emitter {
             : attrs.map(featureAttr => ({
               name:  featureAttr,
               label: featureAttr,
-              show:  G3W_FID !== featureAttr && [undefined, 'gdal', 'wms', 'wcs', 'wmst', 'postgresraster'].includes(sourceType),
+              show:  G3W_FID !== featureAttr && [undefined, 'gdal', 'wms', 'wcs', 'wmst', 'postgresraster', 'arcgismapserver'].includes(sourceType),
               type:  'varchar'
             }));
         }
@@ -2219,8 +2154,6 @@ export default new (class GUI extends Emitter {
           expandable:             true,
           addfeaturesresults:     { active: false },
           downloadformats:        { active: false },
-          editable:               is_layer   ? layer.isEditable() && layer.config.editing?.visible : false,
-          inediting:              is_layer   ? layer.isInEditing()                                 : false,
           source:                 is_layer   ? layer.getSource()                                   : undefined,
           infoformat:             is_layer   ? layer.getInfoFormat()                               : undefined,
           infoformats:            is_layer   ? layer.getInfoFormats()                              : [],
@@ -2234,8 +2167,8 @@ export default new (class GUI extends Emitter {
           } : undefined,
           relationsattributes:       (is_layer || is_vector || is_string)                       ? []                     : undefined,
           hasdownloadablerelations:  !external && layer.hasDowloadableRelations(), //@since 3.11.7
-          filter:                    (is_layer && !['wms', 'wcs', 'wmst'].includes(sourceType)) ? layer.state.filter     : {},
-          selection:                 (is_layer && !['wms', 'wcs', 'wmst'].includes(sourceType) && layer.state.selection) || (is_vector && layer.selection) || { active: undefined },
+          filter:                    (is_layer && !['wms', 'wcs', 'wmst', 'arcgismapserver'].includes(sourceType)) ? layer.state.filter     : {},
+          selection:                 (is_layer && !['wms', 'wcs', 'wmst', 'arcgismapserver'].includes(sourceType) && layer.state.selection) || (is_vector && layer.selection) || { active: undefined },
           title:                     (is_layer && layer.getTitle()) || (is_vector && layer.get('name')) || (is_string && name && (name.length > 4 ? name.slice(0, name.length - 4).join(' ') : layer)) || undefined,
           atlas:                     this.#atlas.filter(a => a.atlas.qgs_layer_id === id),
           rawdata:                   rawdata  || null,
@@ -2244,16 +2177,16 @@ export default new (class GUI extends Emitter {
           max_preview_fields:        layer.state?.max_preview_fields || 3, //@since 4.0.0 
         };
       });
-
-    // sort layers by TOC (external layer always on bottom)
+      
+    /// sort layers by TOC (external layer always on bottom)
     if (false === options.add) {
-      layers.sort((a, _) => a.external ? 1 : 0);
+      layers.sort((a, b) => a.external ? 0 : (this._projectLayerIds.indexOf(a.id) > this._projectLayerIds.indexOf(b.id) ? 1 : -1));
     }
 
     // get features from added pick layer in case of a new request query
     layers.forEach((l, index) => {
        // whether result comes from pagination or previous requestis a filter pagination (case search with autofilter)
-      l.filter.pagination = l.filter.active && (l.filter.pagination || !!(this.state.query?.pagination?.paginate?.at(index)));
+      l.filter.pagination = l.filter.active || (l.filter.pagination || !!(this.state.query?.pagination?.[l.id]?.paginate));
       if (options.add || options.update) {
         this.updateLayerResultFeatures(l, options.update);
       } else {
@@ -2279,24 +2212,21 @@ export default new (class GUI extends Emitter {
   addActionsForLayers(actions, layers) {}
 
   /**
+   * @param { Array } actions relation toolbar actions (id, class, hint, state, cbk, clear)
+   * @param { Object } context relation, parent feature/fid, related layer and parent layer ID
+   * @since 4.2.0
+   */
+  addActionsForRelation(actions, context) {}
+
+  /**
    * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
    * 
-   * Used by the following plugins: "law", "innovapuglia"
    *
    * @param element
    * 
    * @since 4.1.0
    */
   postRender(element) {}
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   * 
-   * Setter method related to relation table
-   * 
-   * @since 4.1.0
-   */
-  editFeature({ layer, feature } = {}) {}
 
   /**
    * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
@@ -2310,17 +2240,6 @@ export default new (class GUI extends Emitter {
    */
   removeFeatureFromResult(layer, feature) {
     this.updateLayerResultFeatures({ id: layer.id, external: layer.external, features: [feature] });
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   * 
-   * used by the following plugins: "qplotly"
-   * 
-   * @since 4.1.0
-   */
-  addLayersPlotIds(layerIds = []) {
-    this.plotLayerIds = layerIds;
   }
 
   /**
@@ -2369,7 +2288,7 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   updateLayerResultFeatures(responseLayer, replace = false) {
-    const layer = this.state.queried_layers.find(l => l.id === responseLayer.id);
+    const layer = this.state.queried_layers.find(l => responseLayer?.id === l.id);
 
     if (layer?.features?.length > 0) {
       const features_ids = replace ? [] : layer.features.map(f => this.#getFid(f, layer?.external)) // get features id from current layer on a result
@@ -2378,7 +2297,7 @@ export default new (class GUI extends Emitter {
         layer.features.forEach(f => delete this.state.layersFeaturesBoxes[this.getBoxId(layer, f)]);
         layer.features.splice(0);
       }
-      (responseLayer.features || []).forEach((feat, index) => {
+      (responseLayer?.features || []).forEach((feat, index) => {
         const feature_id = this.#getFid(feat, layer?.external);
         // If true, remove the feature because is already loaded
         if (features_ids.some(id => id === feature_id)) {
@@ -2409,12 +2328,12 @@ export default new (class GUI extends Emitter {
     }
 
     // no more features on layer → remove interaction pickcoordinate to get a result from a map
-    if (layer && 0 === (layer.features || []).length) {
+    if (0 === (layer?.features || []).length) {
       // due to vue reactivity, wait a little bit before update layers
       setTimeout(() => {
-        this.state.queried_layers = this.state.queried_layers.filter(l => l.id !== layer.id);
+        this.state.queried_layers = this.state.queried_layers.filter(l => layer.id !== l.id);
         this.highlight(false);
-        this.removeAddFeaturesLayerResultInteraction(true);
+        this.deactiveQueryInteractions(true);
       })
     }
 
@@ -2422,7 +2341,7 @@ export default new (class GUI extends Emitter {
     if (1 === this.state.queried_layers.length) {
       let type, geometry;
       const coordinates = this.state.queried_layers[0].features
-        .map(f => f.getGeometry ? f.getGeometry() : f.geometry)
+        .map(f => f.getGeometry?.() ?? f.geometry)
         .map(geom => {
           type = type ? type : (geom instanceof ol.geom.Geometry) ? geom.getType() : geom.type;
           return geom?.getCoordinates?.() ?? geom.coordinates;
@@ -2440,7 +2359,7 @@ export default new (class GUI extends Emitter {
     }
 
     // call "action.change"
-    this.state.layersactions[layer.id].forEach(action => action.change && action.change(layer));
+    this.state.layersactions[layer.id].forEach(action => action.change?.(layer));
 
     // reset actions tools
     (layer.features || []).forEach((_, idx) => {
@@ -2472,7 +2391,7 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   getBoxId(layer, feature, relation_index) {
-    return (null !== relation_index && undefined !== relation_index)
+    return (![null, undefined].includes(relation_index))
       ? `${layer.id}_${feature.id}_${relation_index}`
       : `${layer.id}_${feature.id}`;
   }
@@ -2513,7 +2432,7 @@ export default new (class GUI extends Emitter {
             if (!feature.geometry) {
               return;
             }
-            const async = document.querySelector('#g3w-view-content')?.classList?.contains?.('full-size');
+            const async = document.querySelector('#g3w-content')?.classList?.contains?.('full-size');
             this.once('asyncFnc.todo', () => {
               if (this.isOneLayerResult()) {
                 this.zoomToFeatures([feature], {});
@@ -2534,9 +2453,7 @@ export default new (class GUI extends Emitter {
           id:       'show-query-relations',
           class:    "fas fa-sitemap",
           hint:     'Show Relations',
-          cbk: (layer, feature) => {
-            this.showRelations({ feature, layerId: layer.id });
-          },
+          cbk:      (layer, feature) => this.showRelations({ feature, layerId: layer.id }),
         },
 
         // print (atlas)
@@ -2549,23 +2466,24 @@ export default new (class GUI extends Emitter {
         },
 
         // remove feature
-        ('__g3w_marker' === layer.id || (!layer.external && 'wms' !== (layer.source || {}).type)) && {
+        ('__g3w_marker' === layer.id || (!layer.external && !['wms', 'arcgismapserver'].includes((layer.source || {}).type))) && {
           id:        'removefeaturefromresult',
           mouseover: true,
           class:     "fas fa-minus-square",
           style:     { color: 'red' },
           /** @since 3.11.0 hide element in case of pagination (show = false) */
-          state:     Vue.observable({ show: !layer.filter.pagination }),
+          state:     Vue.observable({ disabled: layer.filter.pagination || layer.filter.active }),
           hint:      'Remove feature from results',
           cbk:       this.removeFeatureFromResult.bind(this),
           init() {
-            this.unwatch = Vue.watch(() => layer.filter.pagination, bool => this.state.show = !bool ); // listen filter layer pagination change
+            //@4.1.0 need to listen pagination and active filter on layer
+            this.unwatch = Vue.watch(() => [layer.filter.pagination, layer.filter.active], bools => this.state.disabled = (bools.reduce((a, bool) => { a = a || bool; return a; }, false))); // listen filter layer pagination change
           },
           clear() {
             this.unwatch && this.unwatch(); // remove action when destroy
           },
           change() {
-            this.state.disabled = !layer.filter.pagination;
+            this.state.disabled = layer.filter.pagination;
           }
         },
 
@@ -2575,11 +2493,11 @@ export default new (class GUI extends Emitter {
           class:    "fas fa-check-circle",
           hint:     'Add/Remove Selection',
           state:    Vue.observable({
-            toggled: layer.features.reduce((a, _ , i ) => { a[i] = false; return a; }, {}),
-            show:    !layer.filter.active // show action when filter is not set
+            toggled:  layer.features.reduce((a, _ , i ) => { a[i] = false; return a; }, {}),
+            disabled: layer.filter.active // show action when filter is not set
           }),
           init({ layer, feature, index, action } = {}) {
-            this.unwatch = Vue.watch(() => layer.filter.active, bool => this.state.show = !bool ); // listen filter layer pagination change
+            this.unwatch = Vue.watch(() => layer.filter.active, bool => this.state.disabled = bool ); // listen filter layer pagination change
             if (!feature) {
               return console.trace('Invalid feature');
             }
@@ -2594,11 +2512,11 @@ export default new (class GUI extends Emitter {
           clear() {
             this.unwatch && this.unwatch(); // remove action when destroy
           },
-          cbk: throttle((layer, feature) => { this.toggleSelection(layer, feature); })
+          cbk: throttle((layer, feature) => this.toggleSelection(layer, feature))
         },
 
         // permalink (click to copy)
-        (layer.hasgeometry && !layer.external && 'wms' !== (layer.source || {}).type) && {
+        (layer.hasgeometry && !layer.external && !['wms', 'arcgismapserver'].includes((layer.source || {}).type)) && {
           id:          'link_zoom_to_fid',
           class:       "fa fa-share-alt",
           hint:        'Share via link',
@@ -2607,14 +2525,6 @@ export default new (class GUI extends Emitter {
             url.searchParams.set('zoom_to_fid', `${layer.id}|${feature.attributes[G3W_FID]}`);
             this.getPermalink(url, {});
           }
-        },
-
-        // edit
-        (layer.editable && false === layer.inediting) && {
-          id:    'editing',
-          class: "fas fa-pencil-alt",
-          hint:  'Editing',
-          cbk:   (layer, feature) => this.editFeature({ layer, feature })
         },
 
       ]).filter(Boolean));
@@ -2652,9 +2562,7 @@ export default new (class GUI extends Emitter {
     layer,
     id,
   } = {}) {
-    if (this.state.layersactions[layer.id]) {
-      return this.state.layersactions[layer.id].find(action => action.id === id);
-    }
+    return this.state.layersactions[layer.id]?.find?.(a => id === a.id);
   }
 
   /**
@@ -2683,9 +2591,9 @@ export default new (class GUI extends Emitter {
 
     // need to check if pass component and
     if (
-      tools[index] &&                   // if component is set
-      action.id !== feats[index].id &&  // same action
-      feats[index].toggleable           // check if toggleable
+      tools[index]                     // if component is set
+      && action.id !== feats[index].id // same action
+      && feats[index].toggleable       // check if toggleable
     ) {
       feats[index].state.toggled[index] = false;
     }
@@ -2725,8 +2633,8 @@ export default new (class GUI extends Emitter {
     this.#events.query = [];
     this.highlight(false);
     this.#layer.getSource().clear();
-    this.removeAddFeaturesLayerResultInteraction(true);
-    //reset pagination
+    this.deactiveQueryInteractions(true);
+    // reset pagination
     this.#clearState();
     // used by the following plugins: "stress"
     this.emit('onbefore:closeComponent');
@@ -2734,11 +2642,6 @@ export default new (class GUI extends Emitter {
     this.emit('onafter:closeComponent');
     this.#layer.getSource().clear();
     this.getMap().removeLayer(this.#layer);
-
-    // clear map
-    this.#events.ol.forEach(key => ol.Observable.unByKey(key));
-    this.#events.ol.splice(0);
-    Object.values(ApplicationState.layers).forEach(this.#removeEventsKeysToLayersStore.bind(this));
 
     // exec lazy functions 
     setTimeout(() => {
@@ -2757,39 +2660,7 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   isOneLayerResult() {
-    return (1 === this.state.queried_layers.length);
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   *
-   * @param {boolean} toggle whether toggle mapcontrol
-   * 
-   * @since 4.1.0
-   */
-  removeAddFeaturesLayerResultInteraction(toggle) {
-    if (null !== this.#interaction.toggleeventhandler) {
-      this.off('mapcontrol:toggled', this.#interaction.toggleeventhandler);
-    }
-
-    // remove current interaction to get features from layer
-    if (null !== this.#interaction.interaction) {
-      this.removeInteraction(this.#interaction.interaction);
-    }
-
-    // check if query map control is toggled and registered
-    if (null !== this.#interaction.mapcontrol) {
-      this.#interaction.mapcontrol.toggle(toggle);
-    }
-
-    // reset values
-    Object.assign(this.#interaction, {
-      interaction:        null,
-      id:                 null,
-      toggleeventhandler: null,
-      mapcontrol:         null,
-    });
-
+    return 1 === this.state.queried_layers.length;
   }
 
   /**
@@ -2803,7 +2674,7 @@ export default new (class GUI extends Emitter {
    */
   addLayerFeaturesToResultsAction(layer) {
     const not_current = ![null, layer.id].includes(this.#interaction.id);
-    const new_layer   = not_current && this.state.queried_layers.find(l => l.id === this.#interaction.id);
+    const new_layer   = not_current && this.state.queried_layers.find(l => this.#interaction.id === l.id);
 
     // disable previous layer
     if (not_current && new_layer) {
@@ -2816,18 +2687,21 @@ export default new (class GUI extends Emitter {
     }
 
     // set new layer
-    this.#interaction.id = layer.id;
+    this.#interaction.id            = layer.id;
 
     layer.addfeaturesresults.active = !layer.addfeaturesresults.active;
 
+    // disable map context menu when add feature interaction is active
+    this.getMap().set('can_show_context_menu', !layer.addfeaturesresults.active);
+
     if (false === layer.addfeaturesresults.active) {
-      this.removeAddFeaturesLayerResultInteraction(true);
+      this.deactiveQueryInteractions(true);
     } else {
 
       // used by the following plugins: "bforest"
       this.emit('onbefore:activeMapInteraction');
 
-      const external_layer = (this.state.queried_layers.find(l => l.id === layer.id) || {}).external;
+      const external_layer = (this.state.queried_layers.find(l => layer.id === l.id) || {}).external;
 
       this.#interaction.mapcontrol  = this.#interaction.mapcontrol || this.getCurrentToggledMapControl() || null;
       this.#interaction.interaction = new PickCoordinatesInteraction();
@@ -2875,17 +2749,40 @@ export default new (class GUI extends Emitter {
   }
 
   /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   * 
-   * used by the following plugins: "bforest"
+   * @param {undefined | boolean} bool since 4.2.0 - whether toggle mapcontrol
    * 
    * @since 4.1.0
    */
-  deactiveQueryInteractions() {
-    this.state.queried_layers.forEach(l => {
-      if (l.addfeaturesresults) { l.addfeaturesresults.active = false }
-    })
-    this.removeAddFeaturesLayerResultInteraction();
+  deactiveQueryInteractions(bool) {
+
+    // BACKOMP: used by the following plugin: "bforest"
+    if (undefined !== bool) {
+      this.state.queried_layers
+        .filter(l =>  l.addfeaturesresults)
+        .forEach(l => l.addfeaturesresults.active = false);
+    }
+
+    if (null !== this.#interaction.toggleeventhandler) {
+      this.off('mapcontrol:toggled', this.#interaction.toggleeventhandler);
+    }
+
+    // remove current interaction to get features from layer
+    if (null !== this.#interaction.interaction) {
+      this.removeInteraction(this.#interaction.interaction);
+    }
+
+    // check if query map control is toggled and registered
+    if (null !== this.#interaction.mapcontrol) {
+      this.#interaction.mapcontrol.toggle(bool);
+    }
+
+    // reset values
+    Object.assign(this.#interaction, {
+      interaction:        null,
+      id:                 null,
+      toggleeventhandler: null,
+      mapcontrol:         null,
+    });
   }
 
   /**
@@ -2907,6 +2804,8 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   #clearState() {
+    //need to reset pagination
+    this.state.queried_layers.forEach(l => l.filter.pagination = false);
     this.state.queried_layers.splice(0);
     this.state.query               = null;
     this.state.querytitle          = "";
@@ -2916,7 +2815,7 @@ export default new (class GUI extends Emitter {
     this.state.layeractiontool     = {};
     this.state.currentactiontools  = {};
     this.state.layersFeaturesBoxes = {};
-    this.removeAddFeaturesLayerResultInteraction();
+    this.deactiveQueryInteractions(false);
     this.#relations = (ApplicationState.project.getRelations() || []).reduce((group, r) => {
       group[r.referencedLayer] = group[r.referencedLayer] || [];
       group[r.referencedLayer].push(r);
@@ -2999,8 +2898,8 @@ export default new (class GUI extends Emitter {
     if (has_coords) {
       this.#map.forEachFeatureAtPixel(
         this.#map.getPixelFromCoordinate(coordinates),
-        f => { features.push(f); },
-        { layerFilter: l => l === layer }
+        f => features.push(f),
+        { layerFilter: l => layer === l }
       );
     }
 
@@ -3033,30 +2932,6 @@ export default new (class GUI extends Emitter {
       features,
       layer
     };
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   *
-   * @param ids
-   * @param container
-   * @param relationData
-   * 
-   * @since 4.1.0
-   */
-  showChart(ids, container, relationData) {
-    this.emit('show-chart', ids, container, relationData);
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/queryresults.js@v4.0.0
-   * 
-   * @param container DOM element
-   * 
-   * @since 4.1.0
-   */
-  hideChart(container) {
-    this.emit('hide-chart', container);
   }
 
   /**
@@ -3149,33 +3024,26 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   showRelations({
-    relation,
+    relationId,
     layerId,
     feature,
     push = true
   } = {}) {
-    let _relation;
-    if (relation) {
-      _relation = ApplicationState.project.getRelationById(relation.name);
-    } else {
-      const title = getCatalogLayerById(layerId).getTitle();
-      this.setCurrentContentOptions({ title, crumb: { text: true, title } });
-    }
+    const relation = relationId && ApplicationState.project.getRelationById(relationId);
     this.setContent({
       push,
       content: new Component({
         internalComponent: new (Vue.extend(require('components/Relations.vue').default))({
-          relation:  _relation,
+          relation,
           layerId,
           feature,
         })
       }),
-      perc:        isMobile.any ? 100                                   : undefined,
-      crumb:       _relation    ? { title: _relation.name, text: true } : { title: 'List of Relations', trigger: null },
-      title:       _relation    ? _relation.name                        : 'List of Relations',
-      text:        _relation    ? true                                  : undefined,
-      backonclose: _relation    ? undefined                             : true,
-      closable: !push
+      perc:        isMobile.any ? 100           : undefined,
+      title:       relation     ? relation.name : getCatalogLayerById(layerId).getTitle(),
+      // post_title:  relation     ? ''            : 'relations',
+      text:        relation     ? true          : undefined,
+      backonclose: relation     ? undefined     : true,
     });
   };
 
@@ -3433,7 +3301,7 @@ export default new (class GUI extends Emitter {
    */
   onLayerLoadError() {
     /** @since 4.1.0 - notify warning */
-    if (ApplicationState.project.state.show_load_layer_error && !this.onLayerLoadError.shown) {
+    if (!this.onLayerLoadError.shown) {
       this.showUserMessage({ type: 'warning', message: 'Some layers are not available' });
       this.onLayerLoadError.shown = true;
     }
@@ -3444,34 +3312,24 @@ export default new (class GUI extends Emitter {
   /**
    * ORIGINAL SOURCE: src/services/map.js@v4.0.0
    * 
-   * Used by the following plugins: "cdu"
+   * Used by the following plugins: "archiweb"
    * 
-   * @since 4.1.0
-   */
-  removeHideMap(id) {
-    const i = (this.state.hidemaps || []).findIndex(m => id === m.id);
-    if (-1 !== i) {
-      this.state.hidemaps.splice(i, 1);
-    }
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * Used by the following plugins: "cdu", "archiweb"
-   * 
-   * @since 4.1.0
+   * @deprecated since 4.2.0
    */
   createMapImage({ map } = {}) {
-    return new Promise((resolve, reject) => {
-      try {
-        const canvas = (map || this.getMap()).getViewport().querySelector('canvas');
-        canvas.toBlob(blob => resolve(blob));
-      } catch(e) {
-        console.warn(e);
-        reject(e);
-      }
-    })
+    return new Promise((resolve) => {
+      const canvas  = (map || this.getMap()).getViewport().querySelector('canvas');
+      const dpr     = window.devicePixelRatio || 1;
+      const sidebar = document.querySelector('.main-sidebar');
+      const padding = (this.isSidebarVisible() && sidebar) ? Math.round(sidebar.getBoundingClientRect().width * dpr) : 0;
+
+      const w       = Math.max(canvas.width - padding, 0);
+      const h       = canvas.height;
+      const cropped = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      
+      cropped.getContext('2d').drawImage(canvas, padding, 0, w, h, 0, 0, w, h);
+      cropped.toBlob(resolve);
+    });
   }
 
   /**
@@ -3631,25 +3489,6 @@ export default new (class GUI extends Emitter {
     return features;
   }
 
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * Used by the following plugins: "cdu"
-   * 
-   * @since 4.1.0
-   */
-  getQueryLayerByCoordinates({ layer, coordinates } = {}) {
-    return new Promise((resolve, reject) => {
-      layer.query({
-        coordinates,
-        mapProjection: this.getProjection(),
-        resolution:    this.getResolution(),
-      })
-      .then((response) => resolve(response))
-      .catch(e => { console.warn(e); reject(e); })
-    })
-  }
-
   //setup controls
   /*
     layout : {
@@ -3700,14 +3539,14 @@ export default new (class GUI extends Emitter {
       title:        'legend',
       internalPanel: new (Vue.extend({
         template: /* html */`
-        <div>
+        <div id = "legend-panel">
           <figure
             v-for  = "url in legendurls"
             :key   = "url.url"
             style  = "padding-bottom:5px; border-bottom: 1px solid #eee;"
             :style = "{ backgroundColor: backgroundLegend }"
           >
-            <bar-loader :loading = "url.loading" />
+            <div v-if = "url.loading" class = "bar-loader" style = "border: 0"></div>
             <img
               v-show = "!url.loading && !url.error"
               :src   = "url.url"
@@ -3730,14 +3569,26 @@ export default new (class GUI extends Emitter {
           onLegendLoad(url) {
             url.loading = false;
           },
+          async setLegendUrls() {
+            this.legendurls = await g3w.app.getLegendSrc({ layertitle: true }); 
+          },
+          
         },
         async mounted() {
-          this.legendurls = await g3w.app.getLegendSrc({ change: true });
+          await this.setLegendUrls();
+          
+          if (ApplicationState.project.state.context_base_legend) {
+            g3w.app.on('change-map-legend-params', this.setLegendUrls);
+          }
+          
         },
         beforeDestroy() {
           // automatically hide sidebar on mobile
           if (window.innerWidth < 767) {
             g3w.app.hideSidebar();
+          }
+          if (ApplicationState.project.state.context_base_legend) {
+            g3w.app.off('change-map-legend-params', this.setLegendUrls );
           }
         },
       }))(),
@@ -3924,37 +3775,6 @@ export default new (class GUI extends Emitter {
   /**
    * ORIGINAL SOURCE: src/services/map.js@v4.0.0
    * 
-   * Used by the following plugins: "cdu"
-   * 
-   * @since 4.1.0
-   */
-  addHideMap({ layers=[] } = {}) {
-    const MAP = {
-      id: `hidemap_${Date.now()}`,
-      map: null,
-    };
-    this.state.hidemaps.push(MAP);
-    // create Map
-    Vue.nextTick().then(async () => {
-      MAP.map = new ol.Map({
-        controls:            ol.control.defaults({ attribution: false, zoom: false }),
-        interactions:        ol.interaction.defaults(),
-        view:                new ol.View({
-          projection: this.getMap().getView().getProjection(),
-          center:     this.getMap().getView().getCenter(),
-          resolution: this.getMap().getView().getResolution()
-        }),
-        keyboardEventTarget: document,
-        target:              MAP.id,
-      });
-      layers.forEach(l => MAP.map.addLayer(l));
-    });
-    return MAP;
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
    * @since 4.1.0
    */
   setHidden(bool) {
@@ -3983,58 +3803,6 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   unloadExternalLayer(layer) {}
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * remove all events of layersStore
-   * 
-   * @since 4.1.0
-   */
-  #removeEventsKeysToLayersStore(store) {
-    const id = store.getId();
-    if (this.#events.stores[id]) {
-      this.#events.stores[id].forEach(evt => { Object.entries(evt).forEach(([event, key]) => store.un(event, key)); });
-      delete this.#events.stores[id];
-    }
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * register all events of layersStore and relative keys
-   * 
-   * @since 4.1.0
-   */
-  #setUpEventsKeysToLayersStore(store) {
-    const id = store.getId();
-    // check if already store a key of events
-    this.#events.stores[id] = [];
-
-    //In the case of store that has layers @since 3.10.0
-    store.getLayers().forEach(l => {
-      if ('vector' === l.getType()) {
-        const olLayer = l.getOLLayer();
-        if (olLayer) {
-          this.getMap().addLayer(olLayer);
-        }
-      }
-    });
-
-    this.#events.stores[id].push({
-      addLayer: store.onafter('addLayer', l => {
-      if ('vector' === l.getType()) {
-        const olLayer = l.getOLLayer();
-        if (olLayer) {
-          this.getMap().addLayer(olLayer);
-        }
-      }
-    }),
-    });
-    this.#events.stores[id].push({
-      removeLayer: store.onafter('removeLayer', l => { 'vector' === l.getType() && this.#map.removeLayer(l.getOLLayer()) }),
-    });
-  }
 
   /**
    * ORIGINAL SOURCE: src/services/map.js@v4.0.0
@@ -4073,25 +3841,6 @@ export default new (class GUI extends Emitter {
     layer.setZIndex(zindex);
     this.emit('set-layer-zindex', { layer, zindex });
     return zindex;
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * Used by the following plugins: "cdu"
-   * 
-   * @since 4.1.0
-   */
-  createMapLayer(layer) {
-    let mapLayer = layer;
-
-    // Raster Layer
-    if (layer.isRaster()) {
-      mapLayer = this.#layers.g3w.find(l => layer.id === l.id) || new g3w.Layer(layer);
-    }
-
-    mapLayer.addLayer(layer);
-    return mapLayer;
   }
 
   /**
@@ -4140,15 +3889,6 @@ export default new (class GUI extends Emitter {
 
     layer.update(this.state, options);
     return layer;
-  }
-
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * @since 4.1.0
-   */
-  setTarget(elId) {
-    this.target = elId;
   }
 
   /**
@@ -4341,7 +4081,7 @@ export default new (class GUI extends Emitter {
    */
   zoomToLayer(layer, options = {}) {
     options.highlight = !this.isOneLayerResult();
-    const async       = document.querySelector('#g3w-view-content')?.classList?.contains?.('full-size');
+    const async       = document.querySelector('#g3w-content')?.classList?.contains?.('full-size');
     const features    = (layer.features || []).filter(f => this.showFeature(layer, f));
     this.once('asyncFnc.todo', () => { this.zoomToFeatures(features, options); });
     if (async) {
@@ -4376,18 +4116,18 @@ export default new (class GUI extends Emitter {
       outputs: {
         show: {
           loading: false,
-          async condition({ data = [] } = {}) {
+          condition: async ({ data = [] } = {}) => {
             if (layer.isEditable()) {
-              await waitFor(() => undefined !== layer.config.editing);
+              await waitFor(() => this.getPlugin('editing')?.getToolBoxById?.(layer.getId())?.state?.visible);
             }
-            return !!(data[0] && data[0].features.length > 0);
+            return data?.at(0)?.features?.length > 0;
           }
         }
       }
     });
 
     if (data?.at(0)?.features?.at(0)) {
-      await this.zoomToFeatures([data?.at(0)?.features?.at(0)]);
+      this.zoomToFeatures([data.at(0).features.at(0)]);
     }
   }
 
@@ -4409,15 +4149,14 @@ export default new (class GUI extends Emitter {
       }
 
       // find project layer
-      const pLayer = ApplicationState.project.getLayers().find(l =>
-        id === l.id ||
-        id === l.name ||
-        id === l.origname
+      const layer = ApplicationState.project.getLayers().find(l =>
+        id === l.state.id ||
+        id === l.state.name ||
+        id === l.state.origname
       );
 
-      const layer = pLayer && ApplicationState.project.getLayerById(pLayer.id);
 
-      const r = pLayer && await this.getData('search:features', {
+      const r = layer && await this.getData('search:features', {
         inputs: {
           layer,
           filter: createFilterFromString({ layer, filter }),
@@ -4425,11 +4164,11 @@ export default new (class GUI extends Emitter {
         outputs: {
           show: {
             loading: false,
-            async condition({ data = [] } = {}) {
+            condition: async({ data = [] } = {}) => {
               if (layer.isEditable()) {
-                await waitFor(() => undefined !== layer.config.editing);
+                await waitFor(() => this.getPlugin('editing')?.getToolBoxById?.(layer.getId())?.state?.visible);
               }
-              return !!(data[0] && data[0].features.length > 0);
+              return data?.at(0)?.features?.length > 0;
             }
           }
         }
@@ -4448,16 +4187,16 @@ export default new (class GUI extends Emitter {
    * 
    * @since 4.1.0
    */
-  zoomToFeatures(features, options = { highlight: false }) {
+  zoomToFeatures(features = [], options = { highlight: false }) {
     features = features || [];
 
     let extent, gtype, geometry;
     const coordinates = features
-      .filter(f => f.getGeometry ? f.getGeometry() : f.geometry)
+      .filter(f => f.getGeometry?.() ?? f.geometry)
       .map(f => {
-        const geom       = f.getGeometry ? f.getGeometry() : f.geometry;
+        const geom       = f.getGeometry?.() ?? f.geometry;
         const is_ol_geom = geom instanceof ol.geom.Geometry;
-        const f_ext      = is_ol_geom ?  [...geom.getExtent()] : f.bbox;
+        const f_ext      = is_ol_geom ? [...geom.getExtent()] : f.bbox;
         extent           = ol.extent.extend(undefined === extent ? f_ext : extent, f_ext);
         gtype            = gtype ? gtype : is_ol_geom ? geom.getType() : geom.type;
         return ( is_ol_geom ? geom.getCoordinates() : geom.coordinates );
@@ -4468,7 +4207,7 @@ export default new (class GUI extends Emitter {
       const is_multi = gtype.includes('Multi');
       try {
         geometry = new ol.geom[is_multi ? gtype : `Multi${gtype}`](is_multi ? coordinates.flat(): coordinates);
-        extent   = undefined === extent ? geometry.getExtent(): extent
+        extent   = extent ?? geometry.getExtent();
       } catch(e) {
         console.warn(e);
       }
@@ -4499,35 +4238,38 @@ export default new (class GUI extends Emitter {
       return Promise.resolve();
     }
 
-    const map = this.getMap();
+    const map     = this.getMap();
+    const view    = map.getView();
+    const mapSize = map.getSize();
 
+    
     let resolution;
 
     // if outside project extent, return max resolution
     if (false === ol.extent.containsExtent(ApplicationState.project.state.extent, extent)) {
-      resolution = map.getView().getResolutionForExtent(ApplicationState.project.state.extent, map.getSize());
+      resolution = view.getResolutionForExtent(ApplicationState.project.state.extent, mapSize);
     }
 
     // retrieve resolution from given `extent`
     else if (true === options.force) {
-      resolution = map.getView().getResolutionForExtent(extent, map.getSize()); // resolution of request extent
+      resolution = view.getResolutionForExtent(extent, mapSize); // resolution of request extent
     }
 
     // calculate main resolutions from map
     else {
-      const curr = map.getView().getResolution();
+      const curr = view.getResolution();
       // max resolution of the map
-      resolution = Math.max(map.getView().getResolutionForExtent(extent, map.getSize()), getResolutionFromScale(this.#maxZoom, this.getMapUnits()));
+      resolution = Math.max(view.getResolutionForExtent(extent, mapSize), getResolutionFromScale(this.#maxZoom, this.getMapUnits()));
       resolution = (curr < resolution) && (curr > resolution) ? curr : resolution;
     }
-
-    await (new Promise(res => {
-      this.#map.getView().once('change:center', () => setTimeout(res, 500));
-      this.#map.getView().animate(
-        { duration: 200, center: ol.extent.getCenter(extent) },
-        { duration: 200, resolution: resolution || this.#map.getView().getResolution() }
-      );
-    }));
+  
+    await new Promise(done => {
+      view.fit(extent, {
+        duration:     200,
+        minResolution: resolution,
+        callback:     done,
+      });
+    });
 
     if (options.highLightGeometry) {
       await this.highlight(options.highLightGeometry, { zoom: false, duration: options.duration });
@@ -4550,34 +4292,10 @@ export default new (class GUI extends Emitter {
     this.#layers.g3w.concat(this.#layers.base).forEach(l => this.updateMapLayer(l, { force: true }));
   }
 
-  /**
-   * ORIGINAL SOURCE: src/services/map.js@v4.0.0
-   * 
-   * called when layout (window) resizes
-   * 
-   * @since 4.1.0
-   */
-  async layout({ width, height }) {
-    const el = document.getElementById(this.target);
+  async #initMap({ padding }) {
 
-    if (el) {
-      el.style.height = height + 'px';
-      el.style.width  = width + 'px';
-    }
-
-    if (this.#map && width > 0 && height > 0) {
-      this.getMap().updateSize();
-      this.state.hidemaps.forEach(h => h.map.updateSize());
-      this.state.bbox       = this.getMapBBOX();
-      this.state.resolution = this.#map.getView().getResolution();
-      this.state.center     = this.#map.getView().getCenter();
-    }
-
-    this.setHidden(width <= 0 || height <= 0);
-
-    if (this.#map) {
-      return;
-    }
+    const width  = document.querySelector('#app').getBoundingClientRect().width;
+    const height = window.innerHeight - document.querySelector('.navbar').offsetHeight;
 
     this.emit('before:setupViewer');
 
@@ -4612,19 +4330,24 @@ export default new (class GUI extends Emitter {
       this.#map = null
     }
 
-    const initextent = map_extent ? map_extent.split(',').map(coord => 1 * coord) : ApplicationState.project.state.initextent;
+    const initextent = map_extent?.split?.(',').map(coord => 1 * coord) ?? ApplicationState.project.state.initextent;
     const extent     = ApplicationState.project.state.extent;
 
     this.#map = new ol.Map({
       controls:            ol.control.defaults({ attribution: false, zoom: false, rotateOptions: { autoHide: true, tipLabel: "Reset rotation (CTRL+DRAG to rotate)" } }),
       interactions:        ol.interaction.defaults().extend([ new ol.interaction.DragRotate({ condition: ol.events.condition.platformModifierKeyOnly, }) ]),
       keyboardEventTarget: document,
-      target:              this.target,
+      target:              'map',
       view:                new ol.View({
+        padding,
         extent,
-        projection:    this.getProjection(),
-        center:        ol.extent.getCenter(initextent),
-        resolution:    Math.max(ol.extent.getWidth(initextent) / width, ol.extent.getHeight(initextent) / height), // max(xInitRes, yInitRes)
+        /**@since 4.2.0 set center constraint */
+        constrainOnlyCenter: true,
+        projection:          this.getProjection(),
+        center:              ol.extent.getCenter(initextent),
+        resolution:          Math.max(ol.extent.getWidth(initextent) / width, ol.extent.getHeight(initextent) / height), // max(xInitRes, yInitRes)
+        /**@since 4.2.0 set max resolution */
+        maxResolution:       Math.max(ol.extent.getWidth(extent) / width, ol.extent.getHeight(extent) / height),
       }),
     });
 
@@ -4671,7 +4394,7 @@ export default new (class GUI extends Emitter {
       () => [this.getCurrentToggledMapControl(), (this.getPlugin('editing') && this.getPlugin('editing').getActiveTool())],
       ([control, activeTool]) => {
         currentControl = control
-        can_drag = !control && !activeTool;
+        can_drag       = !control && !activeTool;
         this.#map.getViewport().classList.toggle('ol-grab', can_drag);
         this.#map.getInteractions().getArray().find(i => i instanceof ol.interaction.DoubleClickZoom).setActive(can_drag);
       }
@@ -4679,14 +4402,14 @@ export default new (class GUI extends Emitter {
     this.#map.on(['pointerdrag', 'pointerup'], (e) => {
       /** @TODO disable default interaction "shift+zoom" ? */
       this.#map.getViewport().classList.toggle('ol-grabbing', e.type == 'pointerdrag' && (!currentControl || !(currentControl.getInteraction() instanceof ol.interaction.DragBox)));
-      this.#map.getViewport().classList.toggle('ol-grab',     e.type == 'pointerup' && can_drag);
+      this.#map.getViewport().classList.toggle('ol-grab',     e.type == 'pointerup'   && can_drag);
     });
 
     let geom;
     if (zoom_to_fid) {
-      await this.#zoomToFid(zoom_to_fid);
+      this.#zoomToFid(zoom_to_fid);
     } else if (zoom_to_features) {
-      await this.#zoomToFeaturesUrl(zoom_to_features);
+      this.#zoomToFeaturesUrl(zoom_to_features);
     } else if (!isNaN(coords.lat) && !isNaN(coords.lon)) {
       geom = new ol.geom.Point(ol.proj.transform([coords.lon, coords.lat], 'EPSG:4326', this.getEpsg()));
     } else if (!isNaN(coords.x) && !isNaN(coords.y)) {
@@ -4724,12 +4447,12 @@ export default new (class GUI extends Emitter {
     this.state.mapUnits = this.#map.getView().getProjection().getUnits();
 
     if (window.initConfig.background_color) {
-      document.getElementById(this.target).style.backgroundColor = window.initConfig.background_color;
+      document.querySelector('.ol-viewport').style.backgroundColor = window.initConfig.background_color;
     }
 
     this.#map.getViewport().insertAdjacentHTML(
       'afterbegin',
-      /* html */`<div id="map-spinner" style="position:absolute; top: 50%; right: 50%; z-index: 1;"></div>`
+      /* html */`<div id="map-spinner"></div>`
     );
 
     this.#map.getInteractions().forEach(int => this.#watchInteraction(int));
@@ -4769,9 +4492,7 @@ export default new (class GUI extends Emitter {
     // setup layers
 
     // sort layers by type: [0=BASE, 1=RASTER, 2=VECTOR]
-    Object
-      .values(ApplicationState.layers)
-      .flatMap(s => s.isQueryable() ? s.getLayers() : [])
+    ApplicationState.project.getLayers()
       .filter(l => l.isGeoLayer())
       .reduce((groups, l) => {
 
@@ -4844,43 +4565,46 @@ export default new (class GUI extends Emitter {
         this.addExternalLayer(olLayer, { ...layer.options, zoomToExtent: false });
       });
     });
-    
-    // setup ol events
 
-    // set change resolution
-    this.#events.ol.forEach(k => ol.Observable.unByKey(k));
-    this.#events.ol.push(
-      this.#map.getView().on('change:resolution', debounce(() => {
-        this.state.bbox       = this.getMapBBOX();
-        this.state.resolution = this.#map.getView().getResolution();
-        this.state.center     = this.#map.getView().getCenter();
-        this.#layers.g3w.concat(this.#layers.base).forEach(l => this.updateMapLayer(l, {}));
-        if (ApplicationState.project.state.context_base_legend) {
-          this._setLegendParams();
-        }
-      }))
-    );
+    // update legend (on map move)
+    this.#map.getView().on('change:resolution', debounce(() => {
+      this.state.bbox       = this.getMapBBOX();
+      this.state.resolution = this.#map.getView().getResolution();
+      this.state.center     = this.#map.getView().getCenter();
+      this.#layers.g3w.concat(this.#layers.base).forEach(l => this.updateMapLayer(l, {}));
+      if (ApplicationState.project.state.context_base_legend) {
+        this._setLegendParams();
+      }
+    }));
 
-    if (ApplicationState.project.state.context_base_legend) {
-      this.#events.ol.push(
-        this.#map.on('moveend', () => this._setLegendParams())
-      );
-    } else {
-      //set always to show legend at the start
+    // update legend (on map move)
+    this.#map.on('moveend', () => {
+      if (ApplicationState.project.state.context_base_legend) {
+        this._setLegendParams();
+      }
+    });
+
+    // show legend (at start)
+    if (!ApplicationState.project.state.context_base_legend) {
       this._setLegendParams();
     }
 
-    // CHECK IF MAPLAYESRSTOREREGISTRY HAS LAYERSTORE
-    Object.values(ApplicationState.layers).forEach(this.#setUpEventsKeysToLayersStore.bind(this));
-    Vue.watch(
-      () => Object.keys(ApplicationState.layers),
-      (newVal, oldVal) => {
-        const added   = newVal.filter(key => !(key in oldVal));
-        const removed = oldVal.filter(key => !(key in newVal));
-        added.forEach(key => this.#setUpEventsKeysToLayersStore(ApplicationState.layers[key]));
-        removed.forEach(key => this.#removeEventsKeysToLayersStore(ApplicationState.layers[key]));
+    // temp layers (add)
+    ApplicationState.project.onafter('addLayer', l => {
+      if ('vector' === l.getType()) {
+        const olLayer = l.getOLLayer();
+        if (olLayer) {
+          this.getMap().addLayer(olLayer);
+        }
       }
-    );
+    });
+
+    // temp layers (remove)
+    ApplicationState.project.onafter('removeLayer', l => {
+      if ('vector' === l.getType()) {
+        this.#map.removeLayer(l.getOLLayer());
+      }
+    });
 
     this.#map_ready = true;
 
@@ -4920,6 +4644,7 @@ export default new (class GUI extends Emitter {
     this.emit('after:setupControls');
 
     this.emit('after:setupViewer');
+
   }
 
   /**
@@ -4958,8 +4683,8 @@ export default new (class GUI extends Emitter {
       this.#shadow.inner[3] = upperRight[1] * ol.has.DEVICE_PIXEL_RATIO; // y_max
     }
 
-    this.#shadow.scale    = [null, undefined].includes(opts.scale) ? this.#shadow.scale || 1 : opts.scale;
-    this.#shadow.rotation = [null, undefined].includes(opts.rotation) ? this.#shadow.rotation || 0 : opts.rotation;
+    this.#shadow.scale    = opts.scale    ?? (this.#shadow.scale || 1);
+    this.#shadow.rotation = opts.rotation ?? (this.#shadow.rotation || 0);
 
     if (this.#shadow.outer) {
       this.getMap().render();
@@ -5017,70 +4742,22 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   getProjectLayer(id) {
-    return Object.values(ApplicationState.layers).map(s => s.getLayerById(id)).find(l => l);
+    return ApplicationState.project.getLayerById(id);
   }
 
   /**
-   * Delete WMS by name
-   * 
-   * @param name
-   * @param type (wms, tms)
+   * @since 4.1.0
    */
-  deleteLocalExternaLayer({ type , name } = {}) {
-    const data = this.getLocalExternalLayersData();
-    Object.keys(data[type] || {}).forEach(url => {
-      const i = data[type][url].findIndex(w => name == w.name);
-      // remove WMS entry
-      if (i >= 0) {
-        data[type][url].splice(i, 1);
-      }
-      // remove empty groups
-      if (!data[type][url].length) {
-        delete data[type][url];
-      }
-    });
-    this.updateLocalExternalLayersData(data);
+  getLocalStorage(key) {
+    return (JSON.parse(window.localStorage.getItem(key) || '{}'));
   }
 
   /**
-   * Change config of storage layer options as position, opacity
+   * @since 4.1.0
    */
-  changeLayerData({ type, name, attr = {} } = {}) {
-    if ('vector' !== type) {
-      const data = this.getLocalExternalLayersData();
-      Object
-        .keys(data[type])
-        .find(url => {
-          const i = data[type][url].findIndex(l => name == l.name);
-          if (-1 !== i) {
-            data[type][url][i][attr.key] = attr.value;
-            return true;
-          }
-        });
-      this.updateLocalExternalLayersData(data);
-    }
-  }
-
-  /**
-   * @since 4.1.0 Get all esternal layers data stored on loacal storage
-   * @returns 
-   */
-  getLocalExternalLayersData() {
-    const item = window.localStorage.getItem('externallayers');
-    return ((item ? JSON.parse(item) : undefined) || {})[ApplicationState.project.getId()];
-  }
-
-  /**
-   * Update local storage data based on changes
-   * 
-   * @param data
-   */
-  updateLocalExternalLayersData(data) {
-    const item    = window.localStorage.getItem('externallayers');
-    const alldata = (item ? JSON.parse(item) : undefined) || {};
-    alldata[ApplicationState.project.getId()] = data;
+  setLocalStorage(key, data) {
     try {
-      window.localStorage.setItem('externallayers', JSON.stringify(alldata));
+      window.localStorage.setItem(key, JSON.stringify(data));
     } catch(e) {
       console.warn(e);
     }
@@ -5113,7 +4790,7 @@ export default new (class GUI extends Emitter {
     // vector layer
     if (externalLayer instanceof ol.layer.Vector) {
 
-      externalLayer.set('id', externalLayer.get('id') || getUniqueDomId());
+      externalLayer.set('id', externalLayer.get('id') ?? getUniqueDomId());
 
       vectorLayer           = externalLayer;
       vectorLayer.filter    = { // used by `selection` for query result purpose ?
@@ -5134,7 +4811,7 @@ export default new (class GUI extends Emitter {
             if (isPointGeometryType(geometryType)) {          // Point
               style = new ol.style.Style({
                 image: new ol.style.Circle({
-                  fill: new ol.style.Fill({ color }),
+                  fill:   new ol.style.Fill({ color }),
                   stroke: new ol.style.Stroke({ color, width: 1 }),
                   radius: 5,
                 })
@@ -5153,12 +4830,12 @@ export default new (class GUI extends Emitter {
             }
             if (options.field) {
               style.setText(new ol.style.Text({
-                text: `${feat.get(options.field)}`,
-                font: 'bold',
-                scale: 2,
+                text:   `${feat.get(options.field)}`,
+                font:   'bold',
+                scale:   2,
                 offsetY: 15,
-                fill: new ol.style.Fill({ color: options.color }),
-                stroke: new ol.style.Stroke(({ color: '#FFF', width: 2 })),
+                fill:    new ol.style.Fill({ color: options.color }),
+                stroke:  new ol.style.Stroke(({ color: '#FFF', width: 2 })),
               }));
             }
             return style;
@@ -5169,7 +4846,7 @@ export default new (class GUI extends Emitter {
       let color;
       try {
         const style = externalLayer.getStyle();
-        color = style._g3w_options ? style._g3w_options.color : 'blue'; //setted by geo utils create style function
+        color = style?._g3w_options?.color ?? 'blue'; //setted by geo utils create style function
       } catch(e) { console.warn(e); }
 
       externalLayer = {
@@ -5248,7 +4925,7 @@ export default new (class GUI extends Emitter {
 
     if (features.length) {
       externalLayer.geometryType = features[0].getGeometry().getType();
-      externalLayer.selected = false;
+      externalLayer.selected     = false;
     }
 
     if (extent.length) {
@@ -5314,6 +4991,24 @@ export default new (class GUI extends Emitter {
       this.#map.getView().fit(extent);
     }
 
+    // reactive layer options (local storage)
+    layer.on([
+      'change:position',
+      'change:opacity',
+      'change:visible'
+    ], e => {
+        if ('vector' === type) {
+          return;
+        }
+        const data = this.getLocalStorage('externallayers');
+        data.data.forEach((l, i) => {
+          if (layer.get('id') === l.name && ApplicationState.project.getId() === l.pid) {
+            data.data[i][e.key] = layer.get(e.key);
+          }
+        });
+        this.setLocalStorage('externallayers', data);
+    });
+  
     this.loadExternalLayer(layer);
 
     return layer;
@@ -5329,9 +5024,8 @@ export default new (class GUI extends Emitter {
    * @since 4.1.0
    */
   removeExternalLayer(name) {
-    const pid = ApplicationState.project.state.id;
     const layer = this.getLayerByName(name);
-    const type = layer._type || 'vector';
+    const type  = layer._type || 'vector';
     
     this.unregisterVectorLayer(layer);
     this.getService('catalog').removeExternalLayer({ name, type });
@@ -5342,16 +5036,16 @@ export default new (class GUI extends Emitter {
       /** @since v4.0.0 remove selection feature belong to layer */
       this.defaultsLayers.selectionLayer.getSource()
         .getFeatures()
-        .filter(f => layer.get('id') === f.__layerId)
+        .filter(f  => layer.get('id') === f.__layerId)
         .forEach(f => this.defaultsLayers.selectionLayer.getSource().removeFeature(f));
       this.#events.unwatches[name].forEach(unWatch => unWatch());
       delete this.#events.unwatches[name];
     }
 
-    /** @since 3.11.0 - temporary layers from local storage (ref: `addlayers` map control) */
+    /** @since 3.11.0 - remove vector layers from local storage */
     if ('vector' === type) {
       idb.getItem('externalLayers').then(externalLayers => {
-        externalLayers  = externalLayers || {}
+        externalLayers = externalLayers || {};
         if (name in externalLayers) {
           delete externalLayers[name];
         }
@@ -5359,11 +5053,11 @@ export default new (class GUI extends Emitter {
       });
     }
 
-    /**
-     * @since 4.1.0 remove wms/tms esternal layer from storage
-     */
+    /** @since 4.1.0 - remove wms/tms layers from local storage */
     if (['tms','wms'].includes(type)) {
-      this.deleteLocalExternaLayer({ type, name: layer.id });
+      const data = this.getLocalStorage('externallayers');
+      data.data = (data.data || []).filter(l => type !== l.type || ApplicationState.project.getId() !== l.pid || layer.id !== l.name);
+      this.setLocalStorage('externallayers', data);
     }
 
     this.#layers.external = this.#layers.external.filter(l => {
@@ -5447,6 +5141,197 @@ export default new (class GUI extends Emitter {
   }
 
   /**
+   * Opens the native download dialog and downloads the selected format.
+   *
+   * @param {Object} options
+   * @param {Object} options.layer                             Catalog or external layer to export.
+   * @param {Object|Object[]} [options.features=[]]            Features to export.
+   * @param {Object} [options.action]                          Feature action whose toggle is reset when the dialog closes.
+   * @param {number} [options.index]                           Feature index used by the action and PDF export.
+   * @param {boolean|string} [options.down_with_polygon=false] Enables the query-polygon export option.
+   * @param {Object} [options.filter]                          Additional filters for the catalog-layer request.
+   * @param {string[]} [options.formats]                       Restricts the formats offered in the dialog.
+   * @param {Function} [options.http_request]                  Custom request factory, called with the selected format.
+   * 
+   * @throws {Error}                                           If no layer is provided.
+   * 
+   * @since 4.3.0
+   */
+  downloadFeatures({
+    layer,
+    features = [],
+    action,
+    index,
+    down_with_polygon = false,
+    filter,
+    formats,
+    http_request,
+  } = {}) {
+    if (!layer) {
+      throw new Error('no layer');
+    }
+
+    this.downloadFeatures.dialog?.close?.();
+    this.downloadFeatures.dialog?.remove?.();
+
+    features = Array.isArray(features) ? features : [features];
+    const catalogLayer = getCatalogLayerById(layer.id);
+    const externalLayer = !catalogLayer && layer;
+    const dialog = this.downloadFeatures.dialog = Object.assign(document.createElement('template'), {
+      innerHTML: /* html */`
+        <dialog aria-label="${_('Export features')}">
+          <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31">
+            <i class="fas fa-download" style="margin-right: .5ch;"></i> ${_('Export features')}
+          </h4>
+          <form method="dialog">
+            <div class="form-group">
+              <label>${_('Layer')}</label>
+              <select name="layer" class="form-control" disabled>
+                <option value="${layer.id}">${layer.name || layer.title}${features.length ? ` (${features.length})` : ''}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>${_('Data Format')}</label>
+              <select name="format" class="form-control">
+                ${[
+                    [catalogLayer?.isGeoTIFFDownloadable?.(), 'GeoTiff', _('GeoTiff')],
+                    [catalogLayer?.isGeoTIFFDownloadable?.(), 'GeoTiff-at-map-extent', _('GeoTiff (current view)')],
+                    [catalogLayer?.isShpDownloadable?.(), 'Shp', _('Shapefile')],
+                    [catalogLayer?.isGpxDownloadable?.(), 'Gpx', _('GPX')],
+                    [catalogLayer?.isGpkgDownloadable?.(), 'Gpkg', _('GeoPackage')],
+                    [catalogLayer?.isCsvDownloadable?.(), 'Csv', _('CSV')],
+                    [catalogLayer?.isXlsDownloadable?.(), 'Xls', _('Excel')],
+                    [1 === features.length && catalogLayer?.state?.download_pdf, 'Pdf', _('PDF')],
+                    [externalLayer && 'wms' !== externalLayer._type && externalLayer.downloadUrl, 'external-url', 'External URL'],
+                    [externalLayer && 'wms' !== externalLayer._type && !externalLayer.downloadUrl, 'external-shp', _('Shapefile')],
+                  ]
+                  .filter(([enabled, value]) => enabled && (!formats || formats.includes(value)))
+                  .map(([, value, label]) => `<option value="${value}">${label}</option>`).join('')
+                }
+              </select>
+            </div>
+            ${!http_request && catalogLayer?.hasDowloadableRelations?.() ? /* html */`
+              <div class="form-group">
+                <label>${_('Include relations in exported file?')}</label>
+                <select name="down_with_relations" class="form-control">
+                  <option value="1">${_('yes')}</option>
+                  <option value="0">${_('no')}</option>
+                </select>
+              </div>
+            ` : ''}
+            ${down_with_polygon ? /* html */`
+              <div class="form-group">
+                <label>${_('Attributes download')}</label>
+                <select name="down_with_polygon" class="form-control">
+                  <option value="0">${_('Features only')}</option>
+                  <option value="1">${_('Features+Query Polygon')}</option>
+                </select>
+              </div>
+            ` : ''}
+            <menu style="display: flex; justify-content: space-between;">
+              <button id="confirm_button" type="submit" value="confirm" class="btn btn-block btn-success">${_('Download')}</button>
+            </menu>
+          </form>
+        </dialog>
+      `.trim(),
+    }).content.firstChild;
+
+    dialog.querySelector('form').addEventListener('input', event => {
+      if ('format' === event.target.name && !http_request && catalogLayer?.hasDowloadableRelations?.()) {
+        const select = dialog.querySelector('[name="down_with_relations"]');
+        select.value = Number('Pdf' !== event.target.value);
+        select.disabled = 'Pdf' === event.target.value;
+      }
+    });
+
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) {
+        dialog.close();
+      }
+    });
+    dialog.addEventListener('close', async () => {
+      if ('confirm' !== dialog.returnValue) {
+        if (action) {
+          action.state.toggled[index] = false;
+        }
+        dialog.remove();
+        return;
+      }
+
+      ApplicationState.download = true;
+      try {
+        const format = dialog.querySelector('[name="format"]').value;
+        const downWithRelations = Number(dialog.querySelector('[name="down_with_relations"]')?.value || 0);
+        const down_with_polygon = dialog.querySelector('[name="down_with_polygon"]')?.value;
+        let blob, filename, response, url;
+
+        if (http_request) {
+          response = await http_request(format);
+          if (!response?.ok) {
+            throw (await response.json()).message;
+          }
+          blob = await response.blob();
+          filename = response.headers.get('content-disposition') || 'filename=g3w_file';
+        } else if ('external-url' === format) {
+          response = externalLayer.downloadUrl && await fetch(externalLayer.downloadUrl, {
+            headers: { 'Access-Control-Expose-Headers': 'Content-Disposition' },
+            signal: AbortSignal.timeout(TIMEOUT),
+          });
+          if (!response?.ok) {
+            throw (await response.json()).message;
+          }
+          blob = await response.blob();
+          filename = (response.headers.get('content-disposition') || 'filename=g3w_download_file').split('filename=').at(-1);
+        } else if ('external-shp' === format) {
+          filename = layer.name.split(`.${externalLayer.type}`)[0];
+          blob = await toShapefile(
+            (new ol.format.GeoJSON()).writeFeaturesObject(
+              this.getLayerByName(externalLayer.name).getSource().getFeatures(),
+              { dataProjection: externalLayer.crs, featureProjection: this.getEpsg() || externalLayer.crs }
+            ),
+            { prj: externalLayer.crs, folder: filename },
+          );
+        } else {
+          const data = {
+            down_with_relations: 1 * Boolean(catalogLayer?.hasDowloadableRelations?.()) * downWithRelations,
+            ...(down_with_polygon ? { sbp_qgs_layer_id: layer.id, sbp_fid: down_with_polygon } : {}),
+            ...(!filter ? { fids: features.map(feature => feature.attributes[G3W_FID]).join(',') } : {}),
+            ...(catalogLayer.getToken() ? { filtertoken: catalogLayer.getToken() } : {}),
+            ...(filter || {}),
+            ...('GeoTiff-at-map-extent' === format ? { map_extent: this.getMapExtent().toString() } : {}),
+            ...('Pdf' === format ? { html: document.querySelector(`[feature-html-content="${layer.id}_${index}"]`).innerHTML } : {}),
+          };
+          url = catalogLayer.getUrl(format.replace('-at-map-extent', '').toLowerCase());
+          response = url && await fetch(url, {
+            body: Object.keys(data).reduce((form, key) => { form.append(key, data[key]); return form; }, new FormData()),
+            method: 'POST',
+            headers: { 'Access-Control-Expose-Headers': 'Content-Disposition' },
+            signal: AbortSignal.timeout(TIMEOUT),
+          });
+          if (!response?.ok) {
+            throw (await response.json()).message;
+          }
+          blob = await response.blob();
+          filename = response.headers.get('content-disposition');
+        }
+
+        saveBlob(blob, filename);
+      } catch (error) {
+        this.showUserMessage({ type: 'alert', message: error.message || error });
+      } finally {
+        ApplicationState.download = false;
+        if (action) {
+          action.state.toggled[index] = false;
+        }
+        dialog.remove();
+      }
+    });
+
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  /**
    * ORIGINAL SOURCE: src/services/data.js@v4.0.0
    * 
    * @param { 'query:coordinates' | 'search:features' | 'search:fids' } func function name
@@ -5457,21 +5342,24 @@ export default new (class GUI extends Emitter {
   async getData(func, options = {}) {
     const { inputs = {}, outputs = {} } = options;
     const promise = this['getData/' + func](inputs);
+    const data = await promise;
     if (outputs) {
-      this.showData(promise, outputs);
+      await this.showData(data, outputs);
     }
-    return await (await promise);
+    return data;
   }
 
   /**
    * ORIGINAL SOURCE: src/components/Catalog.vue@v4.0.0
    * 
    * Get legend src for visible layers
+   * 
+   * @param { Object }  opts
+   * @param { boolean } opts.all whether force to retrieve all layers (legend urls)
    *
-   * @returns {Promise<void>}
+   * @returns { Promise<any> }
    */
-  async getLegendSrc({ change = false, all = false } = {}) {
-
+  async getLegendSrc({ all = false, ...params } = {}) {
     /**
      * Stringify a query URL param (eg. `&WIDTH=700`)
      *
@@ -5483,35 +5371,31 @@ export default new (class GUI extends Emitter {
     return (
       await Promise.allSettled(
         Object.entries(
-          Object
-            .values(ApplicationState.layers)
-            .flatMap(s => s.showOnCatalog() ? s.getLayers({ GEOLAYER: true, ...(all ? {} : { VISIBLE: true }) }, { TOC_ORDER : true }) : [])
-            .map(l => l.state)
+          (ApplicationState.project.getLayers({ GEOLAYER: true, ...(all ? {} : { VISIBLE: true }) }, { TOC_ORDER : true }) || [])
+            // filter out layers excluded from legend
+            .filter(l => !l.state.exclude_from_legend)
             .reduce((urls, layer) => {
-              if (change && ApplicationState.project.state.context_base_legend) {
-                layer.legend.change = false;
-              }
-
-              const url  = getCatalogLayerById(layer.id).getLegendUrl(window.initConfig?.layout?.legend, {
+              const url   = layer.getLegendUrl({
                 all:        !ApplicationState.project.state.context_base_legend, // true = dynamic legend
                 format:     'image/png',
-                categories: layer.categories
+                categories: layer.state.categories,
+                ...params
               });
 
               // extract LEGEND_ON and LEGEND_OFF from prefix -> (in case of legend categories)
-              const prefix = layer?.source?.url
+              const prefix = layer.state?.source?.url
                 ? url
                 : url.split('LAYER=')[0].split('LEGEND_ON=')[0].split('LEGEND_OFF=')[0];
 
-              urls[prefix] = urls[prefix] ?? {
+              urls[prefix] ??= {
                 layers: [],
-                method: layer?.source?.url || layer.external ? 'GET' : ApplicationState.project.state.ows_method
+                method: layer.state?.source?.url || layer.state.external ? 'GET' : ApplicationState.project.state.ows_method
               };
 
-              if (!layer?.source?.url) {
+              if (!layer.state?.source?.url) {
                 urls[prefix].layers.unshift({
                   layerName:  url.split('LAYER=')[1],
-                  style:      layer?.styles?.find(s => s.current)?.name ?? false,
+                  style:      layer.state?.styles?.find(s => s.current)?.name ?? false,
                   legend_on:  (url.split('LAYER=')[0].split('LEGEND_ON=')[1] || '').replace('&', ''),                         // remove eventually &
                   legend_off: (url.split('LAYER=')[0].split('LEGEND_ON=')[0].split('LEGEND_OFF=')[1] || '').replace('&', ''), // remove eventually &
                 });
@@ -5599,14 +5483,13 @@ export default new (class GUI extends Emitter {
   } = {}) {
     let data       = [];
     const external = ApplicationState.catalog.external.vector.some(l => l.selected);
-    const layers   = Object.values(ApplicationState.layers)
-      .flatMap(s => s.isQueryable() ? s.getLayers({
+    const layers   = ApplicationState.project.getLayers({
         GEOLAYER:        true,
         QUERYABLE:       true,
         SELECTED_OR_ALL: (0 === layerIds.length),
         VISIBLE:         true,
         IDS:             layerIds.length ? layerIds.map(id => id) : undefined,
-      }) : []);
+      });
     const size           = this.getMap().getSize();
     const mapProjection  = this.getMap().getView().getProjection();
     const resolution     = this.getMap().getView().getResolution();
@@ -5665,6 +5548,7 @@ export default new (class GUI extends Emitter {
    * @param options.page               - since 3.11.0
    * @param options.page_sizes         - since 3.11.0
    * @param { boolean } options.raw    - whether it should return raw data
+   * @param { string } options.id      - since 4.2.0 - search request identifier
    * 
    * @private invoked by `getData('search:features')`
    */
@@ -5679,6 +5563,7 @@ export default new (class GUI extends Emitter {
     autofilter: 0,
     page,
     page_sizes,
+    id,
   }) {
     const { layer, ...params } = options;
 
@@ -5706,9 +5591,20 @@ export default new (class GUI extends Emitter {
         ([].concat(layer).sort((a, b) => (layersId.indexOf(a.state.id) > layersId.indexOf(b.state.id) ? 1 : -1)))
           .map((l, i) => l.getFilterData({ ...params, field: params.filter[i] }))
       ))
-        .filter(d => 'fulfilled' === d.status && d.value?.data?.at?.(0)?.features)
+        .filter(d => 'fulfilled' === d.status)
         .map(({ value } = {}) => {
+          // raw data → return as is
+          if (params.raw) {
+            return { data: value };
+          }
+
+          // no features → return an empty array
+          if (!value?.data?.at?.(0)?.features) {
+            return [];
+          }
+
           const layerId = value.data?.at?.(0)?.layer?.state?.id;
+
           // autofilter → automatically set filtertoken
           if (1 === params.autofilter) {
             (value.data || []).forEach(({ layer, filtertoken }) => {
@@ -5717,9 +5613,10 @@ export default new (class GUI extends Emitter {
                   layer.setToken(filtertoken); }
               })
           }
+
           // pagination (total elements > page size)
           if (params.page_sizes)  {
-            const page_size     = Math.max(...(Array.isArray(params.page_sizes)? params.page_sizes : [params.page_sizes])); // page size = max elements per page
+            const page_size     = Math.max(...(Array.isArray(params.page_sizes) ? params.page_sizes : [params.page_sizes])); // page size = max elements per page
             const page_sizes    = (page_size <= value.count ? params.page_sizes : [...params.page_sizes.filter(p => p < value.count), value.count]);
             pagination[layerId] = {
               /** number of pages */
@@ -5736,10 +5633,7 @@ export default new (class GUI extends Emitter {
             };
             pagination.getData.params[layerId] = { ...params, filter: params.filter[0] };
           }
-          // raw data
-          if (params.raw) {
-            return { data: value };
-          }
+
           if (Array.isArray(value.data) && value.data.length > 0) {
             return value.data?.at?.(0);
           }
@@ -5751,7 +5645,8 @@ export default new (class GUI extends Emitter {
         /** whether it was an autofilter request */
         autofilter: !!params.autofilter,
         /** @since 3.11.0 - pagination info (in case of paginated request) */
-        pagination: params.page_size && pagination
+        pagination: params.page_size && pagination,
+        id:         params.id,
       },
       type: 'api',
     };
@@ -5777,7 +5672,7 @@ export default new (class GUI extends Emitter {
     try {
       // convert API response to Open Layer Features
       features = (await layer?.getFeatureByFids?.({ fids, formatter }))?.map?.(f => {
-        const props    = undefined !== f.properties ? f.properties : {}
+        const props    = f.properties ?? {};
         props[G3W_FID] = f.id;
         const feat     = new ol.Feature(f.geometry && new ol.geom[f.geometry.type](f.geometry.coordinates));
         feat.setProperties(props);

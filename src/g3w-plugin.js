@@ -7,12 +7,8 @@ import Emitter          from 'g3w-emitter';
 import Component        from 'g3w-component';
 import ApplicationState from 'g3w-state';
 import GUI              from 'g3w-app';
-import { toRawType }    from 'utils/toRawType';
-import { cloneDeep }    from 'utils/cloneDeep';
 import { waitFor }      from 'utils/waitFor';
 import { gettext as _ } from 'g3w-i18n';
-
-const TIMEOUT = 10000;
 
 /**
  * ORIGINAL SOURCE: src/app/core/plugin/plugin.js@v3.10.2
@@ -28,44 +24,19 @@ export class Plugin extends Emitter {
     i18n         = null,
     fontClasses  = [],
     api          = {},
-    /** @since 4.1.0 */
-    layersStore  = false,
   } = {}) {
   
     super();
 
     this.setName(name);
     this.setConfig(config);
-
-    // i18n object
-    if ('object' === typeof i18n) {
-      this.setLocale(i18n);
-    }
-
-    // lazy load i18n
-    if ('string' === typeof i18n) {
-      Vue.watch(() => ApplicationState.language, async lang => {
-        try {
-          this.setLocale({ [lang]: (await import(`${i18n.replace(/\/+$/, '')}/${lang}.js`)).default });
-        } catch(e) {
-          console.warn(e);
-        }
-      }, { immediate: true });
-    }
-
+    this.setI18n(i18n);
     this.setService(service);
     this.setDependencies(dependencies);
     this.addFontClasses(fontClasses);
     this.setApi(api);
-    this.setHookService(null);
 
     this._ready = false;
-
-    // List of sidebar services that usually plugin need to interact with (hook = place/name of component)
-    this.hookservices = {
-      'search': GUI.getService('search'),
-      'tools':  GUI.getService('tools')
-    };
 
     // Automatically remove the loading plugin indicator after timeout
     this._timeout = setTimeout(() => {
@@ -74,45 +45,79 @@ export class Plugin extends Emitter {
       if (this.name) {
         delete ApplicationState.layout[this.name];
       }
-    }, TIMEOUT);
+    }, 10000); // 10 seconds
 
-    if (layersStore && name) {
-      ApplicationState.layers[name] = layersStore;
-    }
   }
 
   /**
-   * @FIXME add description
+   * @param { String } name plugin name
    */
   setName(name) {
     this.name = name;
   }
 
   /**
-   * @FIXME add description
+   * @returns { String } plugin name
    */
   getName() {
     return this.name;
   }
 
   /**
-   * Set plugin configuration
-   * @param { Object } config
+   * @param { String | Object } i18n translations lang for the plugin
+   * 
+   * @since 4.1.0
    */
-  setConfig(config) {
-    this.config = 'Object' === toRawType(config) ? config : null;
+  async setI18n(i18n) {
+    //In case of missing i18n configuration, do nothing
+    if (!i18n) { 
+      return; 
+    }
+
+    // i18n object
+    if ('object' === typeof i18n) {
+      this.setLocale(i18n);
+    }
+
+    // lazy load i18n
+    if ('string' === typeof i18n) {
+      try {
+        //Need to load default en translations before loading
+        const en = (await import(`${i18n.replace(/\/+$/, '')}/en.js`))?.default;
+        //In case of missing language file, fallback to "en" and log missing translation
+        this.setLocale({ en });
+      } catch(e) {
+        console.warn(e);
+      }
+
+      Vue.watch(() => ApplicationState.language, async lang => {
+        try {
+          this.setLocale({ [lang]: (await import(`${i18n.replace(/\/+$/, '')}/${lang}.js`)).default });
+        } catch(e) {
+          console.warn(e);
+        }
+      }, { immediate: true });
+    }
   }
 
   /**
-   * Get plugin configuration
-   * @param { String } name
+   * @param { Object } config plugin configuration
+   */
+  setConfig(config = {}) {
+    this.config = Object.prototype.toString.call(config) === '[object Object]' ? config : null;
+  }
+
+  /**
+   * @param { String } name plugin name
+   * 
+   * @returns plugin configuration
    */
   getConfig(name) {
     return this.config || window.initConfig.plugins[name || this.name];
   }
 
   /**
-   * Register custom i18n strings (global context) 
+   * Register custom i18n strings (global context)
    * 
    * @param { string } lang 
    * @param {*} locale i18n object
@@ -137,7 +142,9 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * @param { Object } service plugin service functionality (methods, events, ...) to interact with the plugin
+   * 
+   * @since 4.0.0
    */
   setService(service) {
     this.service = service;
@@ -147,22 +154,27 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * @returns { Object } plugin service functionality (methods, events, ...) to interact with the plugin
+   * 
+   * @since 4.0.0 
    */
   getService() {
     return this.service;
   }
 
   /**
-   * @FIXME add description
-   * @param { Array } dependencies
+   * @param { Array } dependencies plugin dependencies (eg. ["editing", "processing"])
    */
   setDependencies(dependencies = []) {
     this.dependencies = dependencies;
   }
 
   /**
-   * @FIXME add description
+   * Set plugin API that expose plugin interaction from external
+   *   
+   * @param { Object } api
+   * 
+   * @since 4.0.0
    */
   setApi(api = {}) {
     this._api = api;
@@ -173,25 +185,16 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * Return plugin API that expose plugin interaction from external
+   * 
+   * @returns { Object }
+   * 
+   * @since 4.0.0
    */
   getApi() {
     return this._api;
   }
 
-  /**
-   * @FIXME add description
-   */
-  setHookService(hook) {
-    this._hook = hook;
-  }
-
-  /**
-   * @FIXME add description
-   */
-  getHookService(hook = "tools") {
-    return this.hookservices[hook];
-  }
 
   /**
    * Override plugin's content default layout (eg. default panel width, height, ...)
@@ -199,7 +202,7 @@ export class Plugin extends Emitter {
    * @see g3wsdk.core.ApplicationState.layout
    */
   setLayout(config) {
-    config = config ?? cloneDeep(ApplicationState.layout.app);
+    config = config ?? structuredClone(ApplicationState.layout.app);
 
     const default_config = config.rightpanel || {
       width:          50, // ie. width == 50%
@@ -223,7 +226,7 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * Set the current layout of the plugin as active
    * 
    * @see g3wsdk.core.ApplicationState.layout.__current
    */
@@ -232,7 +235,9 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * Set the plugin as ready (eg. after initialization is complete)
+   * 
+   * @param { boolean } isReady
    */
   setReady(isReady) {
     this._ready = isReady;
@@ -247,7 +252,11 @@ export class Plugin extends Emitter {
   }
 
   /**
-   * @FIXME add description
+   * Return a promise that resolves when the plugin is ready (eg. after "setReady(true)" is called)
+   * 
+   * @returns { Promise }
+   * 
+   * @since 4.0.0
    */
   isReady() {
     return new Promise((resolve) => {
@@ -258,6 +267,8 @@ export class Plugin extends Emitter {
   }
 
   /**
+   * @param { string } gid plugin's gid (eg: qdjango:1)
+   * 
    * @returns whether plugin is compatible with current projectId
    */
   isCurrentProjectCompatible(gid) {
@@ -266,6 +277,10 @@ export class Plugin extends Emitter {
 
   /**
    * Check and register plugin only when compatible with current projectId (eg: qdjango:1)
+   * 
+   * @param { string } gid plugin's gid (eg: qdjango:1)
+   * 
+   * @returns { boolean } whether plugin is compatible with current projectId
    */
   registerPlugin(gid) {
     const iscompatible  = this.isCurrentProjectCompatible(gid);
@@ -281,7 +296,9 @@ export class Plugin extends Emitter {
   /**
    * Used by the following plugins: "archiweb"
    * 
-   * Get plugin dependencies
+   * @param { Array } pluginsName plugin dependencies
+   * 
+   * @since 4.0.0
    */
   getDependencyPlugins(pluginsName) {
     this.dependencies = pluginsName || this.dependencies;
@@ -290,6 +307,10 @@ export class Plugin extends Emitter {
 
   /**
    * Used by the following plugins: "iframe", "sispi-worksite", "simplereporting"
+   * 
+   * @returns { Object } plugin dependencies API
+   * 
+   * @since 4.0.0
    */
   async getDependencyPluginsObject(pluginsName) {
     const api      = {};
@@ -308,80 +329,6 @@ export class Plugin extends Emitter {
       return GUI.getPlugin(pluginName).getApi();
     }
     return Promise.reject({ error: 'no plugin' });
-  }
-
-  /**
-   * Handle a loading process of a specific hook service (e.g. "tools" interface on the left sidebar)
-   */
-  setHookLoading({ hook = "tools", loading = false } = {}) {
-    this.getHookService(hook).setLoading(loading);
-  }
-
-  /**
-   * @FIXME add description
-   */
-  addToolGroup({ hook = "tools", position:order, title:group } = {}) {
-    this.getHookService(hook).addToolGroup(order, group);
-  }
-
-  /**
-   * @FIXME add description
-   */
-  removeToolGroup({ hook, group } = {}) {
-    this.getHookService(hook).removeToolGroup(group.title);
-  }
-
-  /**
-   * @param tool
-   * @param group tools group
-   */
-  addTools(tool, group) {
-    const hook = tool.hook || 'tools';
-    let tools  = [];
-
-    if (!tool.action && !tool.type) {
-      this.removeToolGroup({ hook, group });
-    } else {
-      this.setHookService(hook);
-      tools = (this.config.configs || [this.config]).map(config => {
-          return {
-          icon:     tool.icon,
-          type:     tool.type,
-          name:     config?.name ?? tool.name,
-          html:     tool.html,
-          options:  tool.options || {},
-          action:   tool?.action?.bind?.(this, config),
-          loading:  tool?.loading ?? false,
-          disabled: tool?.disabled ?? false,
-          offline:  tool?.offline ?? true,
-          state:    tool?.state ?? ({ type: null, message: null })
-        };
-      });
-      this.getHookService(hook).addTools(tools, group);
-    }
-
-    return tools;
-  }
-
-  /**
-   * @FIXME add description
-   */
-  setToolState({ id, state = { type: null, message: null } } = {}) {
-    this.hookservices[this._hook].state.toolsGroups.find(g => {
-      const tool = g.tools.find(t => t.name === id);
-      if (tool) {
-        tool.state.type    = state.type;
-        tool.state.message = state.message;
-        return true;
-      }
-    });
-  }
-
-  /**
-   * @FIXME add description
-   */
-  removeTools() {
-    this.hookservices[this._hook].removeTools();
   }
 
   /**
@@ -414,7 +361,7 @@ export class Plugin extends Emitter {
     opts.sidebarOptions     = opts.sidebarOptions ?? { position: 1 };
 
     GUI.addComponent(new Component(opts), opts.sidebarOptions);
-
+    
     return GUI.getComponent(opts.id) ;
   }
 
@@ -448,6 +395,11 @@ export class Plugin extends Emitter {
     fontClasses.forEach(fc => this.addFontClass(fc));
   }
 
+  /**
+   * @deprecated since v4.2.0
+   */
+  setHookLoading() {}
+
 }
 
 /**
@@ -460,11 +412,8 @@ export class Plugin extends Emitter {
  * - "ws-trento",
  * - "br-service",
  * - "cdu",
- * - "iternet",
- * - "geonotes",
  * - "billboards",
  * - "politowps",
- * - "law",
  * - "cadastre",
  * - "simplereporting"
  * - "sispi-worksite",
