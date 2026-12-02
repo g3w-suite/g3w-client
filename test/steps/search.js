@@ -26,7 +26,7 @@ Before({ tags: '@search-workflows' }, async function () {
     } } } });
   });
   await this.corePage.evaluate(() => {
-    Vue.mixin({ methods: { isMobile: () => g3w.state.ismobile } });
+    Vue.mixin({ methods: { isMobile: () => g3w.app.isMobile() } });
     window.searchPanels = [];
     window.searchEffects = { shown: [], results: [], zooms: [], messages: [], closed: 0, hidden: 0 };
     window.searchMap = new ol.Map({ layers: [], controls: [], interactions: [], view: new ol.View({ center: [0, 0], zoom: 2 }) });
@@ -304,8 +304,6 @@ Then('removing a search filter clears its token and unsubscribes on close', asyn
 
 Then('mobile search dates and focus use the configured display and storage formats', async function () {
   const result = await this.corePage.evaluate(async () => {
-    g3w.state.ismobile = true;
-    window.orientation = 0;
     const sidebar = document.createElement('aside');
     sidebar.className = 'main-sidebar';
     sidebar.style.cssText = 'height:100px; overflow:auto; position:relative';
@@ -352,15 +350,7 @@ Then('search behavior matches the {string} screen profile', async function (prof
   };
   const expected = profiles[profile];
   assert.ok(expected, `Unknown screen profile: ${profile}`);
-  await this.corePage.setViewportSize({ width: expected.viewport[0], height: expected.viewport[1] });
   const result = await this.corePage.evaluate(async config => {
-    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => config.touchPoints });
-    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { mobile: config.mobileUserAgent } });
-    window.matchMedia = query => ({
-      matches: '(pointer: coarse)' === query ? config.coarse : '(any-pointer: fine)' === query && config.fine,
-      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
-    });
-    g3w.state.ismobile = isMobile.any;
     const sidebar = document.createElement('aside');
     sidebar.className = 'main-sidebar';
     sidebar.style.cssText = 'height:100px; overflow:auto; position:relative';
@@ -385,12 +375,14 @@ Then('search behavior matches the {string} screen profile', async function (prof
       viewport: [window.innerWidth, window.innerHeight],
       touchPoints: navigator.maxTouchPoints,
       mobile: g3w.state.ismobile,
+      detectedMobile: g3w.app.isMobile(),
       pointerType, scrolled, hidden: searchEffects.hidden,
     };
   }, expected);
   assert.deepEqual(result.viewport, expected.viewport);
   assert.equal(result.touchPoints, expected.touchPoints);
   assert.equal(result.mobile, expected.mobile);
+  assert.equal(result.detectedMobile, expected.mobile);
   assert.equal(result.pointerType, expected.touchPoints ? 'touch' : 'mouse');
   assert.equal(result.scrolled, expected.scroll);
   assert.equal(result.hidden, expected.hidden);

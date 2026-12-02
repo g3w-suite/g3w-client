@@ -25,19 +25,10 @@ Then('the application shell matches the {string} screen profile', async function
   const expected = profiles[profile];
   assert.ok(expected, `Unknown screen profile: ${profile}`);
 
-  await this.corePage.setViewportSize({ width: expected.viewport[0], height: expected.viewport[1] });
   const css = fs.readFileSync(path.resolve('src/static/app.css'), 'utf8')
     .replace(/^@import.*$/gm, '');
   await this.corePage.addStyleTag({ content: css });
   const result = await this.corePage.evaluate(async config => {
-    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => config.touchPoints });
-    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { mobile: config.mobileUserAgent } });
-    window.matchMedia = query => ({
-      matches: '(pointer: coarse)' === query ? config.coarse : '(any-pointer: fine)' === query && config.fine,
-      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
-    });
-
-    g3w.state.ismobile = isMobile.any;
     document.body.className = g3w.state.ismobile ? 'is-mobile' : '';
     document.querySelector('#fixture').innerHTML = `
       <nav class="navbar">

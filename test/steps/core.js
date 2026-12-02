@@ -6,10 +6,31 @@ const { closeCoreContext } = require('../support/function-coverage');
 
 let browser;
 
-Before({ tags: '@core-runtime', timeout: 60_000 }, async function () {
+Before({ tags: '@core-runtime', timeout: 60_000 }, async function ({ pickle }) {
   browser ||= await chromium.launch();
   this.coreBrowser = browser;
-  const { context, page } = await openCorePage(this.coreBrowser);
+  const profileStep = pickle.steps.find(step => /^(search behavior|the application shell) matches the /.test(step.text));
+  const profile = profileStep?.text.match(/"([^"]+)"/)?.[1]
+    || (pickle.name === 'Mobile date searches store server dates and bring text inputs into view' ? 'phone' : null);
+  const profiles = {
+    desktop:        { viewport: [1440, 900], touchPoints: 0, coarse: false, fine: true, mobileUserAgent: false },
+    'touch-laptop': { viewport: [1280, 800], touchPoints: 10, coarse: false, fine: true, mobileUserAgent: false },
+    tablet:         { viewport: [1024, 1366], touchPoints: 10, coarse: true, fine: false, mobileUserAgent: false },
+    phone:          { viewport: [390, 844], touchPoints: 5, coarse: true, fine: false, mobileUserAgent: true },
+  };
+  if (profile) assert.ok(profiles[profile], `Unknown screen profile: ${profile}`);
+  const { context, page } = await openCorePage(this.coreBrowser, 'g3w-globals.js', profile && (async page => {
+    const config = profiles[profile];
+    await page.setViewportSize({ width: config.viewport[0], height: config.viewport[1] });
+    await page.evaluate(config => {
+      Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => config.touchPoints });
+      Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { mobile: config.mobileUserAgent } });
+      window.matchMedia = query => ({
+        matches: '(pointer: coarse)' === query ? config.coarse : '(any-pointer: fine)' === query && config.fine,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      });
+    }, config);
+  }));
   this.coreContext = context;
   this.corePage = page;
 });
