@@ -3,6 +3,18 @@ const path = require('node:path');
 const { After, Before, Then } = require('@cucumber/cucumber');
 const { instrumentSource } = require('../support/function-coverage');
 
+Before({ tags: '@print-download-workflows' }, async function () {
+  await this.corePage.evaluate(() => {
+    initConfig.mapcontrols = {};
+    g3w.state.project = { getPrint: () => [], getName: () => 'Print map' };
+    g3w.app.getComponent = () => undefined;
+    g3w.app.addComponent = component => component;
+    window.printSidebar = [];
+    g3w.app.disableSideBar = disabled => printSidebar.push(disabled);
+  });
+  await this.corePage.addScriptTag({ content: instrumentSource(path.resolve('src', 'static', 'map-controls', 'screenshot.js')) });
+});
+
 Before({ tags: '@map-control-workflows' }, async function ({ pickle }) {
   await this.corePage.addStyleTag({ path: require.resolve('ol/ol.css') });
   await this.corePage.evaluate(async dual => {
@@ -116,6 +128,108 @@ After({ tags: '@map-control-workflows' }, async function () {
     measureControls.measure?.toggle(false);
     measureControls.streetview?.toggle(false);
     measureMap.setTarget(null);
+  });
+});
+
+Then('downloading a {string} print preserves its bytes and extension', async function (format) {
+  const expected = await this.corePage.evaluate(async format => {
+    let blob;
+    if (format === 'svg') {
+      blob = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><path d="M0 0L2 2"/></svg>'], { type: 'image/svg+xml' });
+    } else {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 2, height: 2 });
+      canvas.getContext('2d').fillRect(0, 0, 2, 2);
+      blob = await new Promise(resolve => canvas.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png'));
+    }
+    window.printDownloadState = {
+      format, url: URL.createObjectURL(blob), downloading: false,
+      $refs: { dialog: { close() { printDownloadState.closed = true; URL.revokeObjectURL(printDownloadState.url); } } },
+    };
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  }, format);
+  const downloadEvent = this.corePage.waitForEvent('download');
+  await this.corePage.evaluate(() => vueComp.methods.downloadImage.call(printDownloadState, {
+    preventDefault() {}, stopPropagation() {},
+  }));
+  const download = await downloadEvent;
+  assert.equal(download.suggestedFilename(), `Print map.${format}`);
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from(expected));
+  assert.deepEqual(await this.corePage.evaluate(() => ({
+    sidebar: printSidebar, downloading: printDownloadState.downloading, closed: printDownloadState.closed,
+  })), { sidebar: [true, false], downloading: false, closed: true });
+});
+
+Then('a failed print download restores the controls without closing the preview', async function () {
+  await this.corePage.route('http://core.test/failed-print', route => route.fulfill({ status: 500, body: 'Failed' }));
+  const result = await this.corePage.evaluate(async () => {
+    const warnings = [];
+    console.warn = error => warnings.push(error.message);
+    const state = {
+      format: 'jpg', url: 'http://core.test/failed-print', downloading: false, closed: false,
+      $refs: { dialog: { close() { state.closed = true; } } },
+    };
+    await vueComp.methods.downloadImage.call(state, { preventDefault() {}, stopPropagation() {} });
+    return { sidebar: printSidebar, downloading: state.downloading, closed: state.closed, warnings };
+  });
+  assert.deepEqual(result, { sidebar: [true, false], downloading: false, closed: false, warnings: ['Internal Server Error'] });
+});
+
+Then('generating a {string} print preserves the PDF and previews it as a document', async function (format) {
+  const pdf = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
+  let request;
+  await this.corePage.route('http://core.test/print', route => {
+    request = route.request();
+    return route.fulfill({ contentType: 'application/pdf', body: pdf });
+  });
+  const result = await this.corePage.evaluate(async format => {
+    Object.assign(g3w.state.project, {
+      state: { WMSUrl: 'http://core.test/print' },
+      getProjection: () => ol.proj.get('EPSG:3857'),
+      getLayers: () => [{
+        state: {}, isRaster: () => true, getName: () => 'roads',
+        getStyle: () => 'default', getOpacity: () => 100,
+      }],
+    });
+    g3w.app.getPrintParams = async params => params;
+    const messages = [];
+    g3w.app.showUserMessage = message => messages.push(message);
+    const instance = new Vue({
+      template: vueComp.template,
+      data: () => ({ ...vueComp.data(), format, template: 'A4', maps: [], labels: [] }),
+      computed: vueComp.computed,
+      methods: vueComp.methods,
+    }).$mount();
+    document.querySelector('#fixture').append(instance.$el);
+    await instance.onSubmit();
+    await Vue.nextTick();
+    const response = await fetch(instance.url);
+    const iframe = instance.$refs.dialog.querySelector('iframe');
+    const result = {
+      type: response.headers.get('Content-Type'), content: await response.text(),
+      preview: iframe?.getAttribute('src') === instance.url,
+      open: instance.$refs.dialog.open,
+      image: !!instance.$refs.dialog.querySelector('img'),
+      imageDownload: !!instance.$refs.dialog.querySelector('a[title="Download Image"]'),
+      loading: instance.loading, downloading: g3w.state.download, sidebar: printSidebar, messages,
+    };
+    instance.$refs.dialog.close();
+    URL.revokeObjectURL(instance.url);
+    instance.$destroy();
+    instance.$el.remove();
+    return result;
+  }, format);
+  assert.equal(request.method(), 'POST');
+  const params = new URLSearchParams(request.postData());
+  assert.equal(params.get('REQUEST'), 'GetPrint');
+  assert.equal(params.get('TEMPLATE'), 'A4');
+  assert.equal(params.get('FORMAT'), 'application/pdf');
+  assert.equal(params.get('FORMAT_OPTIONS'), format === 'geopdf' ? 'WRITE_GEO_PDF:TRUE' : null);
+  assert.deepEqual(result, {
+    type: 'application/pdf', content: pdf, preview: true, open: true,
+    image: false, imageDownload: false, loading: false, downloading: false,
+    sidebar: [true, false], messages: [],
   });
 });
 
