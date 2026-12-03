@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v3
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
 
       - name: Setup config.js
         run: |
@@ -44,8 +45,8 @@ jobs:
         run: npm run build:ci
 
       # Build archive, determine base commit for changelog, generate release notes with commits
-      # Base: existing canary tag → last stable tag → first commit of repo
-      # Notes: list commits with author and SHA from base to HEAD
+      # Base: most recent non-canary tag on the first-parent history of dev, if any
+      # Notes: list commits with author and SHA from base to HEAD, or all commits
       # Creates or updates canary release with archive and changelog
       - name: Publish canary release
         env:
@@ -55,22 +56,34 @@ jobs:
           SHORT=${HEAD_SHA:0:7}
           ZIP=g3w-client-dev-$SHORT.zip
           (cd build && zip -r ../$ZIP client)
-          if gh release view canary >/dev/null 2>&1; then
-            BASE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/canary" -q .object.sha)
+          # Without a reachable tag, --always returns the full commit SHA.
+          DESCRIPTION=$(git describe --first-parent --tags --long --always --abbrev=40 --exclude=canary "$HEAD_SHA")
+          if [ "$DESCRIPTION" = "$HEAD_SHA" ]; then
+            COMMITS_API="repos/$GITHUB_REPOSITORY/commits?sha=$HEAD_SHA&per_page=100"
+            CHANGES_TITLE="All commits:"
           else
-            BASE_SHA=$(git describe --tags --abbrev=0 --exclude=canary 2>/dev/null || echo "")
-            if [ -z "$BASE_SHA" ]; then
-              BASE_SHA=$(git rev-list --max-parents=0 HEAD)
-            fi
+            BASE_TAG=${DESCRIPTION%-*-g*}
+            COMMITS_API="repos/$GITHUB_REPOSITORY/compare/${BASE_TAG}...${HEAD_SHA}?per_page=100"
+            CHANGES_TITLE="Changes since [$BASE_TAG](https://github.com/$GITHUB_REPOSITORY/compare/$BASE_TAG...$HEAD_SHA):"
           fi
-          NOTES=$(gh api "repos/$GITHUB_REPOSITORY/compare/${BASE_SHA}...${HEAD_SHA}" --jq \
-            '.commits[] | if .author.login then "- \(.commit.message | split("\n")[0]) by @\(.author.login) in \(.sha[0:7])" else "- \(.commit.message | split("\n")[0]) by \(.commit.author.name) in \(.sha[0:7])" end')
-          [ -n "$NOTES" ] || NOTES="No commits since the previous release."
+          NOTES=$(gh api --paginate "$COMMITS_API" --jq \
+            '(if type == "array" then .[] else .commits[] end) | if .author.login then "- \(.commit.message | split("\n")[0]) by @\(.author.login) in \(.sha[0:7])" else "- \(.commit.message | split("\n")[0]) by \(.commit.author.name) in \(.sha[0:7])" end')
+          if [ "$DESCRIPTION" = "$HEAD_SHA" ]; then
+            if [ -z "$NOTES" ]; then
+              echo "::error::No commits found for $HEAD_SHA"
+              exit 1
+            fi
+            NOTES=$(printf '%s\n' "$NOTES" | tac)
+          else
+            [ -n "$NOTES" ] || NOTES="No commits since $BASE_TAG."
+          fi
           if ! gh release view canary >/dev/null 2>&1; then
             gh release create canary --prerelease --target "$HEAD_SHA" \
               --title "Canary" --notes ""
           fi
           NOTES="Latest build of dev at [$SHORT](https://github.com/$GITHUB_REPOSITORY/commit/$HEAD_SHA) ($(date -u '+%Y-%m-%d %H:%M') UTC), updated automatically on every push. Not a stable release.
+
+          $CHANGES_TITLE
 
           $NOTES"
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/canary" \
