@@ -464,6 +464,9 @@ $.ajaxSetup({
   //Used by permalink to create the difference between the original and current layerstree
   const layerstree = structuredClone(config.layerstree ?? []);
 
+  //set default OWS method if not specified in config
+  config.ows_method = config.ows_method || 'GET';
+
   // change config.layerstree to have a root group node, so that the TOC can be rendered properly
   config.layerstree = [{
     name:        config.name || config.gid,
@@ -502,6 +505,8 @@ $.ajaxSetup({
       }
     }
   })(config.layerstree);
+
+  
   //set project to aplication state
   const project = ApplicationState.project = Object.assign(new Emitter, {
     layers:       [], //store instance of Layer class
@@ -533,7 +538,6 @@ $.ajaxSetup({
       }),
       /** actived catalog tab */
       catalog_tab:            CONFIG.toc_tab_default        || CONFIG._catalog_tab || 'layers',
-      ows_method:             CONFIG.ows_method             || 'GET',
       toc_layers_init_status: CONFIG.toc_layers_init_status || 'not_collapsed',
       toc_themes_init_status: CONFIG.toc_themes_init_status || 'collapsed',
       query_point_tolerance:  CONFIG.query_point_tolerance  || QUERY_POINT_TOLERANCE,
@@ -780,15 +784,6 @@ $.ajaxSetup({
   // init plugins
   try {
     Object.keys(window.initConfig.plugins).forEach(p => ApplicationState.plugins.push(p));
-
-    /** @TODO move this stuff within the "law" plugin */
-    if (ApplicationState.project?.getState()?.law?.length) {
-      window.initConfig.plugins.law     = ApplicationState.project.getState().law;
-      window.initConfig.plugins.law.gid = ApplicationState.project.getState().gid;
-    } else {
-      delete window.initConfig.plugins.law;
-    }
-
     /** @TODO check if deprecated */
     for (const p in window.initConfig.plugins) {
       Object

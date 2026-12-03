@@ -61,7 +61,7 @@
 
     <!-- Layer Legend -->
     <li
-      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer"
+      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer && !layerstree.exclude_from_legend"
       @click.prevent.stop = "showLegend"
     >
       <i class = "fas fa-list"></i> {{ $t('legend') }}
@@ -352,7 +352,6 @@
   import { colorFromHsv }        from 'utils/colorFromHsv';
   import { colorToHsv }          from 'utils/colorToHsv';
   import { getCatalogLayerById } from 'utils/getCatalogLayerById';
-  import { downloadFeatures }    from 'utils/downloadFeatures';
   import { copyUrl }             from 'utils/copyUrl';
   import { gettext as _ }        from 'g3w-i18n';
 
@@ -558,7 +557,7 @@
       },
 
       showDownloadMenu(layer) {
-        downloadFeatures({ layer });
+        GUI.downloadFeatures({ layer });
         this.closeMenu();
       },
 
