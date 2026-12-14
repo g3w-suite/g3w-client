@@ -260,7 +260,7 @@ Then('their values and inheritance behavior are preserved', function () {
   assert.deepEqual(this.core.props, ['name']);
   assert.equal(this.core.normalized[0], 'EPSG:4326');
   assert.equal(this.core.normalized[1], 'EPSG:3857');
-  assert.deepEqual(this.core.normalized[2], { epsg: 'EPSG:4326' });
+  assert.equal(this.core.normalized[2], 'EPSG:4326');
   assert.deepEqual(this.core.fid, ['17', '17']);
   assert.deepEqual(this.core.sameOrigin, [true, false]);
   assert.deepEqual(this.core.rawTypes, ['Null', 'Array', 'Date']);
@@ -269,6 +269,15 @@ Then('their values and inheritance behavior are preserved', function () {
   assert.deepEqual(this.core.wrapped, [
     8, 10, [['receiver', 4], ['other', 5]], ['deprecated fixture']
   ]);
+});
+
+When(/^I normalize the projection input (.+)$/, async function (input) {
+  const { normalizeEpsg } = await loadUtility('normalizeEpsg.js');
+  this.normalizedProjection = normalizeEpsg(JSON.parse(input));
+});
+
+Then('the normalized projection is {string}', function (expected) {
+  assert.equal(this.normalizedProjection, expected);
 });
 
 When('I exercise geometry utilities', async function () {
