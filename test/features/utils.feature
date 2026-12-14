@@ -16,6 +16,9 @@ Feature: Utility module behavior
       | numeric string | "4326"                                                 | EPSG:4326      |
       | EPSG           | "EPSG:3857"                                            | EPSG:3857      |
       | CRS            | {"epsg":3003,"proj4":"+proj=tmerc +lat_0=0 +lon_0=9"}   | EPSG:3003      |
+      | EPSG CRS       | {"epsg":"EPSG:3857"}                                   | EPSG:3857      |
+      | custom CRS     | {"epsg":"ESRI:102100"}                                 | ESRI:102100    |
+      | numeric CRS    | {"epsg":"4326"}                                        | EPSG:4326      |
       | ESRI           | "ESRI:102100"                                          | ESRI:102100    |
       | ESRI CRS       | {"epsg":3857,"authid":"ESRI:102100"}                    | ESRI:102100    |
       | OGC CRS        | "CRS:84"                                               | CRS:84         |

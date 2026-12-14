@@ -17,8 +17,8 @@ export function normalizeEpsg(crs) {
     return `EPSG:${code}`;
   }
 
-  if (typeof crs === 'string') {
-    return crs;
+  if (typeof epsg === 'string') {
+    return epsg;
   }
 
   return null;
