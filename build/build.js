@@ -466,10 +466,21 @@ async function start_proxy_server() {
     ];
 
     const server = http.createServer((req, res) => {
-      const forwardedHost  = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
-      const forwardedProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
-      const localOrigin    = `${forwardedProto}://${forwardedHost}`;
-      const url            = new URL(req.url, localOrigin);
+      let localOrigin, url;
+      try {
+        const forwardedHost  = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+        const forwardedProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+        const origin         = new URL(`${forwardedProto}://${forwardedHost}`);
+        if (!['http:', 'https:'].includes(origin.protocol) || origin.host.toLowerCase() !== forwardedHost.toLowerCase()) {
+          throw new Error('Invalid forwarded origin');
+        }
+        localOrigin = origin.origin;
+        url = new URL(req.url, localOrigin);
+      } catch {
+        res.writeHead(400);
+        res.end('Bad Request');
+        return;
+      }
       const plugin = plugins.find(({ name }) => {
         const pluginPath = `/static/${name}`;
         return url.pathname === pluginPath || url.pathname.startsWith(`${pluginPath}/`);
