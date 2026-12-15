@@ -1,0 +1,69 @@
+name: PR Codespace preview
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: pr-codespace-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add or update Codespace link
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- g3w-client-pr-codespace -->';
+            const pullRequest = context.payload.pull_request;
+            const headRepository = pullRequest.head.repo?.full_name;
+            if (!headRepository) {
+              core.warning('The pull request head repository is unavailable.');
+              return;
+            }
+
+            const codespaceUrl = `https://codespaces.new/${headRepository}?ref=${encodeURIComponent(pullRequest.head.ref)}`;
+            const body = `${marker}
+            ## Preview the pull request
+
+            1. [Create a Codespace for \`${pullRequest.head.ref}\`](${codespaceUrl}).
+            2. Wait for dependencies to be installed and for the port 3000 preview to open.
+            3. Add the path of the project from https://dev.g3wsuite.it to the preview URL.
+
+            The preview serves the client from this pull request and proxies projects, APIs, authentication, and data to dev.g3wsuite.it.
+
+            > If a Codespace for this branch already exists, rebuild or recreate it after new commits.`;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number: pullRequest.number,
+              per_page: 100
+            });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: pullRequest.number,
+                body
+              });
+            }
