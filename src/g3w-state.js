@@ -338,10 +338,12 @@ const STATE = {
       // check if already registered
       if (!p) {
         const [register, id]   = code.split(':');
-        //use /crs/<id>/ for EPSG codes, otherwise use /crs/?=authid=<code>/
-        const { result, data } = await (await fetch(`/crs/${'EPSG' === register ? id : '?=authid=' + code}/`)).json();
+        // use /crs/<id>/ for EPSG codes, otherwise resolve the authority ID.
+        const url = 'EPSG' === register
+          ? `/crs/${id}/`
+          : `/crs/?authid=${encodeURIComponent(code)}`;
+        const { result, data } = await (await fetch(url)).json();
         if (result) {
-          data.epsg  = code;
           ol.proj.proj4.register(proj4);
           return this.get(data);
         }

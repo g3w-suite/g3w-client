@@ -1768,12 +1768,12 @@ export class Layer extends Emitter {
     }
 
     /** @FIXME add description */
-    if ('QGIS' === this.getServerType() && this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs && this.getInfoFormats()) {
+    if ('QGIS' === this.getServerType() && this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs) && this.getInfoFormats()) {
       return this.getSource().url;
     }
 
     /** @FIXME add description */
-    if ('QGIS' === this.getServerType() && this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs) {
+    if ('QGIS' === this.getServerType() && this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs)) {
       return `${this.state.urls.query}SOURCE=${this.state.source.type}`;
     }
 
@@ -2722,7 +2722,7 @@ export class Layer extends Emitter {
     return (
         this.isRaster() &&
         this.state.source && (
-        ('map'    !== type || (this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs)) &&
+        ('map'    !== type || (this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs))) &&
         ('legend' !== type || this.state.source.external)
       )
     );
@@ -2758,7 +2758,7 @@ export class Layer extends Emitter {
    * @since 4.1.0
    */
   useProxy() {
-    return this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs && this.getInfoFormats();
+    return this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs) && this.getInfoFormats();
   }
 
   /**
@@ -3054,7 +3054,9 @@ export class Layer extends Emitter {
       if (this.isXYZ()) {
         projection = this.state.url && this.projection ? this.projection : this.layer.getProjection();
       } else {
-        this.state.crs.epsg = this.state.crs.epsg ? this.state.crs.epsg : 'EPSG:3857';
+        if (!this.state.crs.epsg && !this.state.crs.authid) {
+          this.state.crs.epsg = 'EPSG:3857';
+        }
         projection = ApplicationState.projections.get(this.state.crs);
       }
 
@@ -3068,7 +3070,9 @@ export class Layer extends Emitter {
           projection,
           crossOrigin:      'image' === this.getType() ? 'anonymous'        : undefined,
           tileLoadFunction: this.isXYZ() && ApplicationState.iframe && !this.isExternalWMS() ? this.#fetchTile.bind(this) : undefined,
-          tileGrid:         ('degrees' === projection.getUnits() || ('mapproxy' === this.state.cache_provider && this.isXYZ())) ? new ol.tilegrid.TileGrid({
+          tileGrid:         this.state.cache_grid_extent
+            ? ol.tilegrid.createXYZ({ extent: this.state.cache_grid_extent, maxZoom: 'image' === this.getType() ? this.state.maxZoom : 20 })
+            : ('degrees' === projection.getUnits() || ('mapproxy' === this.state.cache_provider && this.isXYZ())) ? new ol.tilegrid.TileGrid({
             /** @TODO use `maxResolution` option instead of `.slice(1)` ? */
             resolutions: ol.tilegrid.createXYZ({ extent: projection.getExtent(), maxZoom: 'image' === this.getType() ? this.state.maxZoom : 20 }).getResolutions().slice(1),
             extent:      projection.getExtent(),
@@ -3107,7 +3111,6 @@ export class Layer extends Emitter {
 
       if (!projection) {
         projection = ApplicationState.projections.get(this.state.crs.epsg ?? this.state.crs.authid ? this.state.crs : 'EPSG:3857');
-        this.state.crs.epsg = projection.getCode();
       }
 
       // mapproxy
@@ -3187,7 +3190,9 @@ export class Layer extends Emitter {
 
     // WMS LAYER
     if ('WMS' === this.config.servertype && 'image' === this.getType()) {
-      this.state.crs.epsg = this.state.crs.epsg ? this.state.crs.epsg : 'EPSG:3857';
+      if (!this.state.crs.epsg && !this.state.crs.authid) {
+        this.state.crs.epsg = 'EPSG:3857';
+      }
       let projection = ApplicationState.projections.get(this.state.crs);
       olLayer = new ol.layer.Image({
         id:            undefined, // ('WMS' === this.config.servertype && 'image' === this.getType()) ? undefined : this.state.id,

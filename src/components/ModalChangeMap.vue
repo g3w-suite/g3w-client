@@ -272,9 +272,7 @@ export default {
     async changeMapProject(item) {
       let url;
       const base_url = window.initConfig.urls.baseurl;
-      const crsCode = this.parent.srid
-        ? `EPSG:${this.parent.srid}`
-        : this.parent.crs.authid ?? this.parent.crs.epsg;
+      const crsCode = this.parent.crs_authid || this.parent.crs?.authid || (this.parent.srid && `EPSG:${this.parent.srid}`);
       await ApplicationState.projections.set(crsCode);
       try {
         new URL(base_url);

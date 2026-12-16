@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { After, Before, Then, When } = require('@cucumber/cucumber');
 const { strToU8, zipSync } = require('fflate');
+const { loadSource } = require('../support/ui-modules');
 const {
   closeUtilityBrowser, createDialogFixture, getOl, importVectorLayerInBrowser, loadUtility,
   resetUtilityEnvironment,
@@ -47,7 +48,7 @@ Then('layers with the same geometry type are grouped together', function () {
 });
 
 const utilityGlobals = [
-  'ol', 'document', 'window', 'location', 'jsts', 'Vue', 'GUI', '__utilityState', '__utilityGui', 'fetch',
+  'ol', 'document', 'window', 'location', 'jsts', 'Vue', 'GUI', 'isMobile', '__utilityState', '__utilityGui', 'fetch',
 ];
 
 Before({ tags: '@utility-behaviors' }, async function () {
@@ -278,6 +279,56 @@ When(/^I normalize the projection input (.+)$/, async function (input) {
 
 Then('the normalized projection is {string}', function (expected) {
   assert.equal(this.normalizedProjection, expected);
+});
+
+When('I register a custom authority projection', async function () {
+  const { normalizeEpsg } = await loadUtility('normalizeEpsg.js');
+  const requests = [];
+  const projections = new Map();
+  const proj4 = Object.assign(() => {}, { defs() {} });
+
+  globalThis.isMobile = { any: false };
+  window.initConfig.user = { id: undefined };
+  window.localStorage = { getItem: () => null };
+  globalThis.ol = {
+    proj: {
+      get: code => projections.get(code),
+      addProjection: projection => projections.set(projection.options.code, projection),
+      Projection: class {
+        constructor(options) { this.options = options; }
+        getExtent() { return this.options.extent; }
+      },
+      proj4: { register() {} },
+    },
+  };
+  globalThis.fetch = async url => {
+    requests.push(url);
+    return {
+      json: async () => ({
+        result: true,
+        data: {
+          authid: 'ESRI:104016',
+          epsg: null,
+          proj4: '+proj=longlat +datum=WGS84 +no_defs',
+          extent: [-180, -90, 180, 90],
+          geographic: true,
+          axisinverted: false,
+        },
+      }),
+    };
+  };
+
+  const state = await loadSource('g3w-state.js', {
+    'g3w-emitter': class Emitter {},
+    'utils/normalizeEpsg': { normalizeEpsg },
+    proj4,
+  });
+  await state.projections.set({ authid: 'ESRI:104016', epsg: null });
+  this.crsRequests = requests;
+});
+
+Then('the CRS request contains the encoded authority ID', function () {
+  assert.deepEqual(this.crsRequests, ['/crs/?authid=ESRI%3A104016']);
 });
 
 When('I exercise geometry utilities', async function () {
