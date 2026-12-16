@@ -471,6 +471,7 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
   await this.corePage.setViewportSize({ width: 600, height: 800 });
   const result = await this.corePage.evaluate(async () => {
     initConfig.user.is_staff = true;
+    g3w.state.project.state.crs = { authid: 'EPSG:3857', epsg: 3857 };
     localStorage.setItem('SPATIALBOOKMARKS', JSON.stringify({ other: [{ id: 'keep' }] }));
     const calls = [];
     const originals = Object.fromEntries(['getMapExtent', 'getCrs', 'getEpsg', 'getProjection', 'zoomToExtent', 'getPermalink']
@@ -512,7 +513,7 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
   });
   assert.deepEqual(result, {
     open: true, staff: true, mobile: true, language: 'en',
-    saved: { id: true, name: 'City', extent: [0, 0, 10, 10], removable: true, crs: { epsg: 3857 } },
+    saved: { id: true, name: 'City', extent: [0, 0, 10, 10], removable: true, crs: { authid: 'EPSG:3857', epsg: 3857 } },
     other: [{ id: 'keep' }],
     calls: [{ extent: [0, 0, 10, 10], force: true }, { extent: [0, 0, 10, 10], force: true }, { share: 'http://core.test/' }],
     closed: true, remaining: [], sidebarHidden: true,

@@ -63,8 +63,9 @@ Before({ tags: '@geocoding-workflows' }, async function ({ pickle }) {
     } };
     Object.assign(g3w.state.project.state, {
       initextent: ol.proj.transformExtent([-10, 30, 30, 60], 'EPSG:4326', 'EPSG:3857'),
-      crs: { epsg: 'EPSG:3857' },
+      crs: { authid: 'EPSG:3857', epsg: 3857 },
     });
+    g3w.state.project.getProjection = () => measureMap.getView().getProjection();
     g3w.state.project.getRelations = () => [];
     g3w.state.project.getPrint = () => [];
     measureMap.getView().setCenter(ol.proj.fromLonLat([12, 45]));
@@ -106,6 +107,24 @@ async function search(world, query) {
   await world.corePage.waitForFunction(() => geocoding.element.querySelector('ul').matches(':popover-open')
     && !geocoding.element.querySelector('button[type="reset"]').classList.contains('gcd-spin'));
 }
+
+Then('geocoding searches use the registered {string} project projection', async function (crs) {
+  const expected = await this.corePage.evaluate(crs => {
+    const projection = crs === 'EPSG:3857'
+      ? ol.proj.get(crs)
+      : g3w.state.projections.get({
+        authid: crs,
+        proj4: '+proj=merc +a=6378137 +b=6378137 +units=m +no_defs',
+      });
+    g3w.state.project.state.crs = { authid: crs, epsg: crs === 'EPSG:3857' ? 3857 : null };
+    g3w.state.project.getProjection = () => projection;
+    return ol.proj.transformExtent(g3w.state.project.state.initextent, projection, 'EPSG:4326');
+  }, crs);
+  await search(this, 'Roma');
+  this.geoRequests[0].params.viewbox.split(',').map(Number).forEach((value, index) => {
+    assert.ok(Math.abs(value - expected[index]) < 1e-8);
+  });
+});
 
 Then('geocoding coordinates {string} use {string} coordinates and reset cleanly', async function (query, projection) {
   await this.corePage.locator('.ol-geocoder input[type="search"]').fill(query);
