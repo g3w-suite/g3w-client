@@ -1,0 +1,15 @@
+{
+  "name": "G3W Client PR preview",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "G3W Client PR preview",
+      "onAutoForward": "openBrowser",
+      "protocol": "http",
+      "visibility": "private"
+    }
+  },
+  "onCreateCommand": "cp config.template.js config.js && sed -i 's|../g3w-admin/g3w-admin|./build|g; s|../g3w-suite-docker/config/g3w-suite/overrides|./build/client|g; s|../g3w-suite-docker/shared-volume/plugins||g' config.js && npm ci",
+  "postStartCommand": "nohup npm run dev > /tmp/g3w-client-dev.log 2>&1 < /dev/null &"
+}
