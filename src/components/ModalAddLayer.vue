@@ -561,6 +561,7 @@ import GUI                 from 'g3w-app';
 import { colorFromHsv }    from 'utils/colorFromHsv';
 import { colorToHsv }      from 'utils/colorToHsv';
 import { getUniqueDomId }  from 'utils/getUniqueDomId';
+import { normalizeEpsg }   from 'utils/normalizeEpsg';
 import { XHR }             from 'utils/XHR';
 
   
@@ -756,7 +757,7 @@ export default {
       const config      = this.wms_config || {};
       const layers      = (config.layers || []).filter((l,i) => wms_styles.includes(i.toString()));
       const last        = (config.layers || []).findLastIndex(l => l == layers.at(-1));
-      const projections = (config.layers || []).map(({ crss }) => crss.map(crs => `EPSG:${crs.epsg}`).sort())[last];
+      const projections = (config.layers || []).map(({ crss }) => crss.map(normalizeEpsg).filter(Boolean).sort())[last];
 
       if (0 === layers.length) {        // Reset epsg and projections to initial values
         this.wms_projection = null;
@@ -787,7 +788,7 @@ export default {
     async wms_projection() {
       await this.$nextTick();
       const config      = this.wms_config || {};
-      const projections = (config.layers || []).map(({ crss }) => crss.map(crs => `EPSG:${crs.epsg}`).sort());
+      const projections = (config.layers || []).map(({ crss }) => crss.map(normalizeEpsg).filter(Boolean).sort());
       // Get layers that have current selected epsg projection
       this.layers = (null === this.wms_projection)
         ? config.layers
@@ -1436,8 +1437,10 @@ export default {
         }
         this.name  = config.title + suffix;
 
-        // register projections
-        config.layers.forEach(({ crss }) => crss.forEach(crs => ApplicationState.projections.set(crs.epsg)));
+        // register advertised projections before the WMS layer is added
+        await Promise.all(config.layers.flatMap(({ crss = [] }) =>
+          crss.map(crs => ApplicationState.projections.set(crs))
+        ));
 
         /** Layers of wms */
         this.layers = config.layers;

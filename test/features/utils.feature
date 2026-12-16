@@ -5,6 +5,30 @@ Feature: Utility module behavior
     When I exercise core value utilities
     Then their values and inheritance behavior are preserved
 
+  @unit @utility-behaviors @covers:src/g3w-state.js
+  Scenario: Custom authority CRS lookup uses an encoded query parameter
+    When I register a custom authority projection
+    Then the CRS request contains the encoded authority ID
+
+  @unit @utility-behaviors @covers:src/utils/normalizeEpsg.js
+  Scenario Outline: Projection identifiers are normalized by authority
+    When I normalize the projection input <input>
+    Then the normalized projection is "<expected>"
+
+    Examples:
+      | type           | input                                                  | expected       |
+      | numeric        | 4326                                                   | EPSG:4326      |
+      | numeric string | "4326"                                                 | EPSG:4326      |
+      | EPSG           | "EPSG:3857"                                            | EPSG:3857      |
+      | CRS            | {"epsg":3003,"proj4":"+proj=tmerc +lat_0=0 +lon_0=9"}   | EPSG:3003      |
+      | EPSG CRS       | {"epsg":"EPSG:3857"}                                   | EPSG:3857      |
+      | custom CRS     | {"epsg":"ESRI:102100"}                                 | ESRI:102100    |
+      | authority CRS  | {"authid":"ESRI:104016","epsg":null}                   | ESRI:104016    |
+      | numeric CRS    | {"epsg":"4326"}                                        | EPSG:4326      |
+      | ESRI           | "ESRI:102100"                                          | ESRI:102100    |
+      | ESRI CRS       | {"epsg":3857,"authid":"ESRI:102100"}                    | ESRI:102100    |
+      | OGC CRS        | "CRS:84"                                               | CRS:84         |
+
   @unit @covers:src/utils/convertSingleMultiGeometry.js @covers:src/utils/dissolve.js @covers:src/utils/intersects.js @covers:src/utils/is3DGeometry.js @covers:src/utils/isLineGeometryType.js @covers:src/utils/isMultiGeometry.js @covers:src/utils/isPointGeometryType.js @covers:src/utils/isPolygonGeometryType.js @covers:src/utils/removeZValue.js @covers:src/utils/splitFeature.js @covers:src/utils/within.js
   @utility-behaviors
   Scenario: Geometry helpers operate on OpenLayers geometries

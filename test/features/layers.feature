@@ -8,6 +8,10 @@ Feature: Layer configuration and relation behavior
   Scenario: WCS metadata is available for raster layers with WCS capability
     Then WCS metadata is generated only for raster layers with WCS capability
 
+  @crs-review @covers:src/components/ModalMetadata.vue
+  Scenario: Metadata includes spatial layers with non-EPSG CRS
+    Then metadata includes authority CRS and geometryless layers
+
   @covers:src/g3w-layer.js
   Scenario: Related layers expose parent child and editable relation information
     Then related layers retain their relation identities fields and hierarchy

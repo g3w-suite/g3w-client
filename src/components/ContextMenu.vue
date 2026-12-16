@@ -353,6 +353,7 @@
   import { colorToHsv }          from 'utils/colorToHsv';
   import { getCatalogLayerById } from 'utils/getCatalogLayerById';
   import { copyUrl }             from 'utils/copyUrl';
+  import { normalizeEpsg }       from 'utils/normalizeEpsg';
   import { gettext as _ }        from 'g3w-i18n';
   import { GEOMETRY_FIELDS }     from 'g3w-constants';
   
@@ -697,7 +698,7 @@
       zoomToLayer(layer) {
         try {
           let bbox = [layer.bbox.minx, layer.bbox.miny, layer.bbox.maxx, layer.bbox.maxy];
-          let epsg = layer.epsg || GUI.getEpsg();
+          const epsg = normalizeEpsg(layer.crs || layer.epsg) || GUI.getEpsg();
           bbox = epsg === GUI.getEpsg() ? bbox : ol.proj.transformExtent(bbox, epsg, GUI.getEpsg());
           const geometry = ol.extent.containsExtent(ApplicationState.project.state.extent, bbox) ? bbox : ApplicationState.project.state.extent;
           const view = GUI.getMap().getView();

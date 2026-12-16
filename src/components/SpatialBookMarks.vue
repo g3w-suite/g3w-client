@@ -148,6 +148,7 @@
   import ApplicationState   from 'g3w-state'
   import GUI                from 'g3w-app';
   import { getUniqueDomId } from 'utils/getUniqueDomId';
+  import { normalizeEpsg }  from 'utils/normalizeEpsg';
   import { gettext as _ }   from 'g3w-i18n';
 
     export default {
@@ -233,7 +234,7 @@
           name:      this.addbookmarkinput,
           extent:    GUI.getMapExtent(),
           removable: true,
-          crs:       { epsg: 1 * GUI.getCrs().split('EPSG:')[1] }
+          crs:       ApplicationState.project.state.crs
         });
 
         this.saveUserBookMarks();
@@ -262,8 +263,9 @@
         if (window.innerWidth < 767) {
           GUI.hideSidebar();
         }
-        if (crs.epsg !== GUI.getEpsg().split('EPSG:')[1]) {
-          const projection = await ApplicationState.projections.set(`EPSG:${crs.epsg}`);
+        const crsCode = normalizeEpsg(crs);
+        if (crsCode !== GUI.getEpsg()) {
+          const projection = await ApplicationState.projections.set(crs);
           extent = ol.proj.transformExtent(extent, projection, GUI.getProjection())
         }
         // make use of `force: true` parameter to get resolution from computed `extent`

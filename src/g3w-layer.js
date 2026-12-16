@@ -33,6 +33,7 @@ import { is3DGeometry }           from 'utils/is3DGeometry';
 import { removeZValue }           from 'utils/removeZValue';
 import { sanitizeFidFeature }     from 'utils/sanitizeFidFeature'
 import { getUniqueDomId }         from 'utils/getUniqueDomId';
+import { normalizeEpsg }          from 'utils/normalizeEpsg';
 
 /**
  * Stringify a query URL param (eg. `&WIDTH=700`)
@@ -271,7 +272,7 @@ export class Layer extends Emitter {
 
       map_crs:            project.getProjection()?.getCode(),
       multilayerid:       config.multilayer, //it used to check if a layer can be grouped with other layers (get map tiles, get feature info)
-      projection:         config.projection && config?.projection?.getCode() === config?.crs?.epsg ? config.projection : (config.crs ? ApplicationState.projections.get(config.crs) : undefined),
+      projection:         config.projection && config?.projection?.getCode() === normalizeEpsg(config?.crs?.epsg || config?.crs?.authid) ? config.projection : (config.crs ? ApplicationState.projections.get(config.crs) : undefined),
       attributions:       config.attributions,
       selected:           config.selected ?? false,
       disabled:           config.disabled ?? false,
@@ -349,6 +350,10 @@ export class Layer extends Emitter {
 
       /** @since 4.0.0 */
       epsg: config.crs?.epsg,
+
+      /** @since 4.3.0 */
+
+      crs: config.crs,
 
       /** @since 4.0.0 */
       hidden: config.hidden ?? false,
@@ -1763,12 +1768,12 @@ export class Layer extends Emitter {
     }
 
     /** @FIXME add description */
-    if ('QGIS' === this.getServerType() && this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs && this.getInfoFormats()) {
+    if ('QGIS' === this.getServerType() && this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs) && this.getInfoFormats()) {
       return this.getSource().url;
     }
 
     /** @FIXME add description */
-    if ('QGIS' === this.getServerType() && this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs) {
+    if ('QGIS' === this.getServerType() && this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs)) {
       return `${this.state.urls.query}SOURCE=${this.state.source.type}`;
     }
 
@@ -1787,7 +1792,7 @@ export class Layer extends Emitter {
    */
   getInfoFormat(ogcService) {
     if (this.isMulti() && !this.isXYZ()) {
-      return 'application/vnd.ogc.gml';
+      return 'application/json';
     }
     // external arcgismapserver
     if (this.state.infoformat && '' !== this.state.infoformat && this.isArcgisMapserver()) {
@@ -1796,7 +1801,7 @@ export class Layer extends Emitter {
     if (this.state.infoformat && '' !== this.state.infoformat && 'wfs' !== ogcService) {
       return this.state.infoformat;
     }
-    return 'application/vnd.ogc.gml';
+    return 'application/json';
   }
 
   /**
@@ -1893,7 +1898,7 @@ export class Layer extends Emitter {
         filtertoken:   ApplicationState.tokens.filtertoken,
         LAYERS:        layers,
         QUERY_LAYERS:  layers,
-        INFO_FORMAT:   this.getInfoFormat() || 'application/vnd.ogc.gml',
+        INFO_FORMAT:   this.getInfoFormat() || 'application/json',
         FEATURE_COUNT: opts.feature_count || 10,
         CRS:           (is_table ? ApplicationState.map_epsg : projections.map.getCode()),
         I:             opts.I,
@@ -2073,7 +2078,7 @@ export class Layer extends Emitter {
       LAYERS:               (layers || [this.getWMSInfoLayerName()]).map(l => l.getWMSInfoLayerName()).join(','),
       QUERY_LAYERS:         (layers || [this.getWMSInfoLayerName()]).map(l => l.getWMSInfoLayerName()).join(','),
       filtertoken:          ApplicationState.tokens.filtertoken,
-      INFO_FORMAT:          this.getInfoFormat() || 'application/vnd.ogc.gml',
+      INFO_FORMAT:          this.getInfoFormat() || 'application/json',
       FEATURE_COUNT:        opts.feature_count ?? 10,
       WITH_GEOMETRY:        true,
       DPI:                  DOTS_PER_INCH,
@@ -2081,7 +2086,6 @@ export class Layer extends Emitter {
       FI_POINT_TOLERANCE:   'map' === tolerance.unit ? undefined : tolerance.value,
       FI_LINE_TOLERANCE:    'map' === tolerance.unit ? undefined : tolerance.value,
       FI_POLYGON_TOLERANCE: 'map' === tolerance.unit ? undefined : tolerance.value,
-      G3W_TOLERANCE:        'map' === tolerance.unit ? undefined : tolerance.value * resolution,
       I:                    'map' === tolerance.unit ? undefined : Math.floor((coordinates[0] - bbox[0]) / resolution), // x
       J:                    'map' === tolerance.unit ? undefined : Math.floor((bbox[3] - coordinates[1]) / resolution), // y
       WIDTH:                size[0],
@@ -2122,7 +2126,8 @@ export class Layer extends Emitter {
             console.warn('unsupported method: ', method);
           }
           return {
-            data: Layer._parse(layers[0].getInfoFormat(), {
+            // Parse with the actual format requested from the WMS server.
+            data: Layer._parse(params.INFO_FORMAT, {
               response,
               layers,
               wms:         true,
@@ -2604,6 +2609,14 @@ export class Layer extends Emitter {
   }
 
   /**
+   * @since 4.3.0
+   * 
+   */
+  getAuthId() {
+    return this.state.crs.authid;
+  }
+
+  /**
    * ORIGINAL SOURCE: src/map/layers/geo-mixin.js@v3.11.8
    *
    * @since 4.0.0
@@ -2709,7 +2722,7 @@ export class Layer extends Emitter {
     return (
         this.isRaster() &&
         this.state.source && (
-        ('map'    !== type || (this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs)) &&
+        ('map'    !== type || (this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs))) &&
         ('legend' !== type || this.state.source.external)
       )
     );
@@ -2745,7 +2758,7 @@ export class Layer extends Emitter {
    * @since 4.1.0
    */
   useProxy() {
-    return this.isExternalWMS() && this.state.crs.epsg === this.state.map_crs && this.getInfoFormats();
+    return this.isExternalWMS() && normalizeEpsg(this.state.crs) === normalizeEpsg(this.state.map_crs) && this.getInfoFormats();
   }
 
   /**
@@ -3041,7 +3054,9 @@ export class Layer extends Emitter {
       if (this.isXYZ()) {
         projection = this.state.url && this.projection ? this.projection : this.layer.getProjection();
       } else {
-        this.state.crs.epsg = this.state.crs.epsg ? this.state.crs.epsg : 'EPSG:3857';
+        if (!this.state.crs.epsg && !this.state.crs.authid) {
+          this.state.crs.epsg = 'EPSG:3857';
+        }
         projection = ApplicationState.projections.get(this.state.crs);
       }
 
@@ -3055,7 +3070,9 @@ export class Layer extends Emitter {
           projection,
           crossOrigin:      'image' === this.getType() ? 'anonymous'        : undefined,
           tileLoadFunction: this.isXYZ() && ApplicationState.iframe && !this.isExternalWMS() ? this.#fetchTile.bind(this) : undefined,
-          tileGrid:         ('degrees' === projection.getUnits() || ('mapproxy' === this.state.cache_provider && this.isXYZ())) ? new ol.tilegrid.TileGrid({
+          tileGrid:         this.state.cache_grid_extent
+            ? ol.tilegrid.createXYZ({ extent: this.state.cache_grid_extent, maxZoom: 'image' === this.getType() ? this.state.maxZoom : 20 })
+            : ('degrees' === projection.getUnits() || ('mapproxy' === this.state.cache_provider && this.isXYZ())) ? new ol.tilegrid.TileGrid({
             /** @TODO use `maxResolution` option instead of `.slice(1)` ? */
             resolutions: ol.tilegrid.createXYZ({ extent: projection.getExtent(), maxZoom: 'image' === this.getType() ? this.state.maxZoom : 20 }).getResolutions().slice(1),
             extent:      projection.getExtent(),
@@ -3093,8 +3110,7 @@ export class Layer extends Emitter {
       let resolutions, projection = this.state.projection;
 
       if (!projection) {
-        this.state.crs.epsg = this.state.crs.epsg ? this.state.crs.epsg : 'EPSG:3857';
-        projection = ApplicationState.projections.get(this.state.crs.epsg);
+        projection = ApplicationState.projections.get(this.state.crs.epsg ?? this.state.crs.authid ? this.state.crs : 'EPSG:3857');
       }
 
       // mapproxy
@@ -3174,7 +3190,9 @@ export class Layer extends Emitter {
 
     // WMS LAYER
     if ('WMS' === this.config.servertype && 'image' === this.getType()) {
-      this.state.crs.epsg = this.state.crs.epsg ? this.state.crs.epsg : 'EPSG:3857';
+      if (!this.state.crs.epsg && !this.state.crs.authid) {
+        this.state.crs.epsg = 'EPSG:3857';
+      }
       let projection = ApplicationState.projections.get(this.state.crs);
       olLayer = new ol.layer.Image({
         id:            undefined, // ('WMS' === this.config.servertype && 'image' === this.getType()) ? undefined : this.state.id,
@@ -3440,9 +3458,11 @@ Layer._parse = function(type, params, opts) {
       ).filter(feature => {
         const featureId = feature.getId();
         const g3w_fid   = sanitizeFidFeature(featureId);
-        // in the case of wms getfeature without a filter return string contain layerName or layerid
-        const index = featureId == g3w_fid ? 0 : layersId.indexOf(featureId);
-        // skip when ..
+        const layerName = feature.get('featureType');
+        const index = 1 === layers.length
+          ? 0
+          : layersId.findIndex(id => layerName === id || featureId === id || String(featureId).startsWith(`${id}.`));
+        // skip if no matching layer index found
         if (-1 === index) {
           return false;
         }
