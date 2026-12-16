@@ -1014,8 +1014,8 @@ export default {
               }
               continue;
             }
-            const X = Number(row[x]);
-            const Y = Number(row[y]);
+            const X = String(row[x] ?? '').trim() ? Number(row[x]) : NaN;
+            const Y = String(row[y] ?? '').trim() ? Number(row[y]) : NaN;
             // check if coordinates are right
             if (!this.csv_wkt && (Number.isNaN(X) || Number.isNaN(Y))) {
               this.parse_errors.push({ row: i + 1, value: data[i] });
