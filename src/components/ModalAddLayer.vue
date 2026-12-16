@@ -372,7 +372,7 @@
               </div>
             </div>
 
-            <div v-else-if = "csv_wkt" key = "csv-wkt" class = "csv-geometry">
+            <div v-if = "csv_wkt || fields.some(h => 'wkt' === h.toLowerCase())" key = "csv-wkt" class = "csv-geometry">
               <label for = "g3w-select-wkt-field">WKT</label>
               <select id = "g3w-select-wkt-field" class = "form-control" v-model = "csv_wkt" @change = "parseFile">
                 <option :value = "null">---</option>
