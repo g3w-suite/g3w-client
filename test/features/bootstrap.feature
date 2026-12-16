@@ -104,6 +104,10 @@ Feature: Offline production application
     Then the production add-layer dialog imports valid CSV rows and reports invalid coordinates
 
   @external-layer-workflows @covers:src/components/ModalAddLayer.vue @covers:src/g3w-app.js
+  Scenario: CSV imports without coordinates remain alphanumeric
+    Then the production add-layer dialog imports a geometryless CSV as an alphanumeric table
+
+  @external-layer-workflows @covers:src/components/ModalAddLayer.vue @covers:src/g3w-app.js
   Scenario: A compressed KML file is unpacked before import
     Then the production add-layer dialog imports a local KMZ archive
 

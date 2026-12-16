@@ -775,6 +775,40 @@ Then('the production add-layer dialog imports valid CSV rows and reports invalid
   ]);
 });
 
+Then('the production add-layer dialog imports a geometryless CSV as an alphanumeric table', async function () {
+  const page = this.corePage;
+  const name = 'Sommarioni_Forgaria.csv';
+  const csv = [
+    'Mappale;Map_Real;Possessore;Toponimo;Qualita;Superficie_mq;Note',
+    '1;1;Costa Antonio qm Giovanni Maria Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Ronco;390;',
+    '2;2;Lenarduzzi Pietro qm Giovanni Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Ronco;1.150;',
+    '3;3;Lenarduzzi Simone qm Giovanni Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Orto;660;',
+  ].join('\n');
+  await openLayerDialog(page, 'file');
+  await uploadLayer(page, name, csv);
+  await page.locator('#g3w-select-separator').selectOption(';');
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.olLayer !== null);
+  assert.equal(await page.locator('#projection-layer').count(), 0);
+  await submitLayer(page, name);
+  const result = await page.evaluate(name => {
+    const layer = g3w.app.getLayerByName(name);
+    return {
+      geolayer: layer.geolayer,
+      features: layer.getSource().getFeatures().map(feature => ({
+        geometry: feature.getGeometry(),
+        properties: feature.getProperties(),
+      })),
+    };
+  }, name);
+  assert.equal(result.geolayer, false);
+  assert.equal(result.features.length, 3);
+  assert.ok(result.features.every(feature => feature.geometry === undefined));
+  assert.deepEqual(Object.keys(result.features[0].properties), [
+    'Mappale', 'Map_Real', 'Possessore', 'Toponimo', 'Qualita', 'Superficie_mq', 'Note',
+  ]);
+  assert.equal(result.features[0].properties.Toponimo, 'Bearzo sotto Case');
+});
+
 Then('the production add-layer dialog imports a local KMZ archive', async function () {
   const page = this.corePage;
   await openLayerDialog(page, 'file');
