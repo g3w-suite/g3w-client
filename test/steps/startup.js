@@ -792,8 +792,10 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
   await submitLayer(page, name);
   const result = await page.evaluate(name => {
     const layer = g3w.app.getLayerByName(name);
+    const catalogLayer = g3w.state.catalog.external.vector.find(entry => entry.name === name);
     return {
-      geolayer: layer.geolayer,
+      geolayer: catalogLayer?.geolayer,
+      geometryType: catalogLayer?.geometryType,
       features: layer.getSource().getFeatures().map(feature => ({
         geometry: feature.getGeometry(),
         properties: feature.getProperties(),
@@ -801,6 +803,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
     };
   }, name);
   assert.equal(result.geolayer, false);
+  assert.equal(result.geometryType, 'NoGeometry');
   assert.equal(result.features.length, 3);
   assert.ok(result.features.every(feature => feature.geometry === undefined));
   assert.deepEqual(Object.keys(result.features[0].properties), [
