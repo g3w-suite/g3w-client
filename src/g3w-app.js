@@ -4882,7 +4882,7 @@ export default new (class GUI extends Emitter {
          * @since 3.8.3
          */
         downloadUrl: options.downloadUrl,
-        geolayer:    Boolean(options.geolayer), //@since 4.1.0 false = alphanumeric table (eg. csv without geometry)
+        geolayer:    false !== options.geolayer, //@since 4.1.0 false = alphanumeric table (eg. csv without geometry)
         openattributetable: true,
         toc:         true, //@since 4.1.0 whether to show layer in TOC
       };
