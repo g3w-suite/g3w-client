@@ -757,6 +757,8 @@
         const props    = f => Object.fromEntries(Object.entries(f.getProperties()).filter(([k]) => 'undefined' !== k && k !== f.getGeometryName() && !GEOMETRY_FIELDS.includes(k)));
         const headers  = [...new Set(features.flatMap(f => Object.keys(props(f))))].map(name => ({ name, label: name }));
         const text     = v => String(v ?? '').toLowerCase();
+        // Table's field renderer uses v-html, so escape values only after filtering and sorting.
+        const plainText = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const geojson  = new ol.format.GeoJSON();
         let pageLength;
 
@@ -764,7 +766,7 @@
           layer: {
             state: {
               id:        layer.id,
-              geolayer:  false !== layer.geolayer,
+              geolayer:  layer.geolayer,
               filter:    { active: false, pagination: false, current: null },
               selection: { active: false, fids: new Set() },
             },
@@ -801,7 +803,7 @@
                 count:    rows.length,
                 features: (page_size ? rows.slice(start, start + Number(page_size)) : rows).map(({ id, properties, feature }) => ({
                   id,
-                  properties,
+                  properties: Object.fromEntries(Object.entries(properties).map(([name, value]) => [name, plainText(value)])),
                   geometry: feature.getGeometry() && geojson.writeGeometryObject(feature.getGeometry()),
                 })),
               };
