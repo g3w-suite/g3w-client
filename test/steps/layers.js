@@ -29,6 +29,20 @@ Before({ tags: '@layer-model' }, async function () {
   });
 });
 
+Then('metadata includes authority CRS and geometryless layers', async function () {
+  const layers = await this.corePage.evaluate(() => {
+    createFixtureLayer({ id: 'epsg', geometrytype: 'Point', crs: { epsg: 3857 } });
+    createFixtureLayer({ id: 'authority', geometrytype: 'Point', crs: { authid: 'ESRI:104016', epsg: null } });
+    createFixtureLayer({ id: 'table' });
+    const getLayers = g3w.state.project.getLayers;
+    g3w.state.project.getLayers = () => [...getLayers(), { getGeometryType: () => 'Point', config: {} }];
+    g3w.state.project.getState = () => g3w.state.project.state;
+    Object.assign(initConfig, { version: '4.2.0', powered_by: false, urls: {} });
+    return coreTestExports.vueComponents['components/ModalMetadata.vue'].data().layers.map(layer => layer.getId());
+  });
+  assert.deepEqual(layers, ['epsg', 'authority', 'table']);
+});
+
 Then('table metadata and downloads reflect the layer configuration', async function () {
   const result = await this.corePage.evaluate(() => {
     const layer = createFixtureLayer({

@@ -13,6 +13,14 @@ Feature: Geocoding with local provider responses
   Scenario: Provider results maintain map selection and query result identity
     Then geocoding selections visibility and query-result removal stay synchronized
 
+  @crs-review
+  Scenario Outline: Provider search uses the registered project projection
+    Then geocoding searches use the registered "<crs>" project projection
+    Examples:
+      | crs         |
+      | EPSG:3857   |
+      | ESRI:102100 |
+
   @lazy-geocoding
   Scenario: A provider loads polygon geometry only after selecting its result
     Then geocoding lazy geometry recovers from a failed request and skips missing geometry

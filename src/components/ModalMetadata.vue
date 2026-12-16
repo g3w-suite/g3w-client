@@ -570,8 +570,8 @@
     name: "modal-metadata",
 
     data() {
-      // get all layers with no geometry or with a valid EPSG code.
-      const layers  = ApplicationState.project.getLayers().filter(l => 'NoGeometry' === l.getGeometryType() || l.config.crs?.epsg);
+      // get all layers with no geometry or with a CRS identifier.
+      const layers  = ApplicationState.project.getLayers().filter(l => 'NoGeometry' === l.getGeometryType() || l.config.crs?.epsg || l.config.crs?.authid);
       const project = ApplicationState.project.getState();
 
       // @since 4.1.0 set WMS URL if not set by QGIS project
