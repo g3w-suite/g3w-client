@@ -353,7 +353,15 @@
               {{ $t('Fields found:') }} <b>{{ fields.length }}</b>
             </p>
 
-            <div v-if = "fields.length > 1 && !csv_wkt" key = "csv-xy" class = "csv-geometry">
+            <div v-if = "csv_wkt" key = "csv-wkt" class = "csv-geometry">
+              <label for = "g3w-select-wkt-field">WKT</label>
+              <select id = "g3w-select-wkt-field" class = "form-control" v-model = "csv_wkt" @change = "parseFile">
+                <option :value = "null">---</option>
+                <option v-for = "h in fields" :key = "h">{{ h }}</option>
+              </select>
+            </div>
+
+            <div v-else-if = "fields.length > 1" key = "csv-xy" class = "csv-geometry">
               <div class = "csv-geometry-fields">
                 <div>
                   <label for = "g3w-select-x-field">{{ $t('X field') }}</label>
@@ -372,15 +380,7 @@
               </div>
             </div>
 
-            <div v-else-if = "csv_wkt" key = "csv-wkt" class = "csv-geometry">
-              <label for = "g3w-select-wkt-field">WKT</label>
-              <select id = "g3w-select-wkt-field" class = "form-control" v-model = "csv_wkt" @change = "parseFile">
-                <option :value = "null">---</option>
-                <option v-for = "h in fields" :key = "h">{{ h }}</option>
-              </select>
-            </div>
-
-            <p v-else-if = "!loading && 0 === fields.length" key = "csv-empty" class = "csv-message warning">⚠️ {{ $t('No valid fields') }}</p>
+            <p v-else-if = "!loading && !fields.length" key = "csv-empty" class = "csv-message warning">⚠️ {{ $t('No valid fields') }}</p>
 
             <p v-if = "feature_count && !loading" class = "csv-message">
               <i aria-hidden = "true" :class = "has_geometry ? 'fas fa-map-marker-alt' : 'fas fa-table'"></i>
