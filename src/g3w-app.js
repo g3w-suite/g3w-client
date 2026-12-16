@@ -4926,7 +4926,7 @@ export default new (class GUI extends Emitter {
     features.forEach((f, i) => f.setId(`${externalLayer.id}_${i}`));
 
     if (features.length) {
-      externalLayer.geometryType = features[0].getGeometry()?.getType() ?? 'NoGeometry';
+      externalLayer.geometryType = features.find(f => f.getGeometry())?.getGeometry().getType() ?? 'NoGeometry';
       externalLayer.selected     = false;
     }
 
