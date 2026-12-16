@@ -754,7 +754,13 @@
        */
       openExternalAttributeTable(layer) {
         const features = GUI.getLayerByName(layer.name).getSource().getFeatures();
-        const props    = f => Object.fromEntries(Object.entries(f.getProperties()).filter(([k]) => 'undefined' !== k && k !== f.getGeometryName() && !GEOMETRY_FIELDS.includes(k)));
+        //get feature properties excluding geometry and undefined keys
+        const geometryFields = layer.geolayer
+          ? new Set([...GEOMETRY_FIELDS, ...features.map(f => f.getGeometryName()).filter(Boolean)])
+          : new Set();
+        const props = f => Object.fromEntries(
+          Object.entries(f.getProperties()).filter(([key]) => 'undefined' !== key && !geometryFields.has(key))
+        );
         const headers  = [...new Set(features.flatMap(f => Object.keys(props(f))))].map(name => ({ name, label: name }));
         const text     = v => String(v ?? '').toLowerCase();
         // Table's field renderer uses v-html, so escape values only after filtering and sorting.
