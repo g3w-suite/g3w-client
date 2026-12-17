@@ -137,10 +137,12 @@
               </a>
 
               <!-- LOGOUT URL -->
+               <!-- LOGOUT URL -->
               <a
-                v-if  = "user && user.logout_url"
-                :href = "user.logout_url"
-                class = "nav-logout btn btn-default btn-flat skin-color"
+                v-if                = "user && user.logout_url"
+                href                = "#"
+                @click.prevent.stop = "logout(user.logout_url)"
+                class               = "nav-logout btn btn-default btn-flat skin-color"
               >
                 <b>{{ $t('Logout') }}</b><i class = "fas fa-sign-out-alt" aria-hidden = "true"></i>
               </a>
@@ -333,19 +335,14 @@
       </div>
 
       <ul
-        id       = "g3w-menu"
-        :hidden  = "!showmainpanel"
-        class    = "sidebar-menu"
-        @click   = "toggleSidebarItem"
-        id             = "g3w-menu"
-        :hidden        = "!showmainpanel"
-        class          = "sidebar-menu"
-        :class         = "{ 'has-panel': panels.length > 0 }"
-        @click.capture         = "rememberSidebarItem"
+        id                     = "g3w-menu"
+        :hidden                = "!showmainpanel"
+        class                  = "sidebar-menu"
+        @click                 = "toggleSidebarItem"
+        :class                 = "{ 'has-panel': panels.length > 0 }"
         @keydown.enter.capture = "rememberSidebarItem"
-        @click         = "toggleSidebarItem"
-        role           = "menu"
-        tabindex       = "0"
+        role                   = "menu"
+        tabindex               = "0"
       >
 
       <li id = "legend" class = "sidebar-item">
@@ -1465,6 +1462,7 @@ export default {
         component.click({ open: true });
       } else if ('legend' === id) {
         this.showLegendPanel();
+      }
       const mini      = document.body.classList.contains('sidebar-mini');
       const collapsed = document.body.classList.contains('sidebar-collapse');
 
@@ -1474,7 +1472,6 @@ export default {
         GUI.showSidebar();
         return;
       }
-      const component = ApplicationState.sidebar.components.find(comp => li.id === comp.id);
 
       // open sidebar only in case of mini/collapsed sidebar and has a component that has a li id collapsible
       if (mini && collapsed && component?.collapsible) {
