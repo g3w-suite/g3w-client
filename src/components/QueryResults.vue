@@ -533,12 +533,10 @@
 
 <script>
   import ApplicationState         from 'g3w-state';
-  import { toRawType }            from 'utils/toRawType';
   import G3WField                 from 'components/G3WField.vue';
   import G3WTabs                  from 'components/G3WTabs.vue';
   import { throttle }             from 'utils/throttle';
   import { getCatalogLayerById }  from 'utils/getCatalogLayerById';
-  import { downloadFeatures }     from 'utils/downloadFeatures';
   import GUI                      from 'g3w-app';
   import { Layer }                from 'g3w-layer';
   import { getAlphanumericProps } from 'utils/getAlphanumericProps';
@@ -648,7 +646,7 @@
         let type = field.type;
         if ('vue' !== type) {
           const fieldValue = field.value;
-          const value = fieldValue && 'Object' === toRawType(fieldValue) && !fieldValue.coordinates && !fieldValue.vue ? fieldValue.value : fieldValue;
+          const value = Object.prototype.toString.call(fieldValue) === '[object Object]' && !fieldValue.coordinates && !fieldValue.vue ? fieldValue.value : fieldValue;
           if (!value) {
             type = 'simple';
           } else if (value && 'object' === typeof value) {
@@ -833,7 +831,7 @@
       },
 
       showDownloadModal(layer) {
-        downloadFeatures({
+        GUI.downloadFeatures({
           layer,
           features:          layer.features,
           down_with_polygon: 'polygon' === this.state.query.type && `${ this.state.query.fid }`,
@@ -981,7 +979,7 @@
        * @since 3.9.0
        */
        isJSON(field) {
-        return !this.isVue(field) && this.isSimple(field) && 'Object' === toRawType(field.value);
+        return !this.isVue(field) && this.isSimple(field) && Object.prototype.toString.call(field.value) === '[object Object]';
       },
 
       /**

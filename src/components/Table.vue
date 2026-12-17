@@ -171,6 +171,7 @@
       <div style="margin-left: auto;">
         <select
           v-model         = "search.page"
+          @change         = "reload({ page: Number(search.page) })"
           style           = "padding: 5px 12px; appearance: none; border: 0; text-align: center; border-radius: 3px; cursor: pointer;"
           :title          = "search.page + $t(' of ') + pages"
           data-placement  = "top"
@@ -192,7 +193,6 @@ import { PAGELENGTHS }         from 'g3w-constants';
 import Component               from 'g3w-component';
 import ApplicationState        from 'g3w-state';
 import G3WField                from 'components/G3WField.vue';
-import { toRawType }           from 'utils/toRawType';
 import GUI                     from 'g3w-app';
 import { debounce }            from 'utils/debounce';
 import { getCatalogLayerById } from 'utils/getCatalogLayerById';
@@ -277,7 +277,7 @@ export default {
       let type = field.type;
       if ('vue' !== type) {
         const fieldValue = field.value;
-        const value = fieldValue && 'Object' === toRawType(fieldValue) && !fieldValue.coordinates && !fieldValue.vue ? fieldValue.value : fieldValue;
+        const value = Object.prototype.toString.call(fieldValue) === '[object Object]' && !fieldValue.coordinates && !fieldValue.vue ? fieldValue.value : fieldValue;
         if (!value) {
           type = 'simple';
         } else if (value && 'object' === typeof value) {
@@ -532,7 +532,7 @@ export default {
      * @param { number } opts.page current page
      */
     async getData({
-      ordering  = 0,
+      ordering  = this.ordering[0],
       length    = this.layer.getAttributeTablePageLength() || PAGELENGTHS[1],
       columns   = {},
       search    = null,

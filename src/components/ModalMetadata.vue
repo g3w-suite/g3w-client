@@ -208,18 +208,27 @@
                   </td> 
                 </tr>
 
+                <!-- PROJECT WCS (URL) -->
+                <tr v-if  = "project.metadata.wcs_url">
+                  <td class = "col-sm-2 label">{{ $t('WCS') }}</td>
+                  <td class = "col-sm-10 value">
+                    <i class="fas fa-layer-group" style="margin-right: 3px;"></i>
+                    <a :href = "project.metadata.wcs_url" target="_blank" :title="layers.filter(l => l.isWcsActive()).map(l => l.getName()).join('<br>')">{{ project.metadata.wcs_url }} </a>
+                  </td> 
+                </tr>
+
                 <!-- PROJECT CRS -->
                 <tr v-if  = "project.crs">
                   <td class = "col-sm-12 label">{{ $t('EPSG') }}</td>
                   <td class = "col-sm-12 value">
                     <dl style="gap: 0;">
                       <template v-for = "(key, index) in Object.keys(project.crs)">
-                        <dt class="col-sm-2">{{ key }}</dt>
-                        <dd class="col-sm-10">
-                          <template v-if="'epsg' === key">
+                        <dt v-if="'epsg' !== key || null != project.crs.epsg" class="col-sm-2">{{ key }}</dt>
+                        <dd v-if="'epsg' !== key || null != project.crs.epsg" class="col-sm-10">
+                          <template v-if="'epsg' === key && null != project.crs.epsg">
                             <i  class="fas fa-globe" aria-hidden="true" style="margin-right: 3px;"></i>
                             <a
-                              :href  = "`https://epsg.io/${(project.crs.epsg || '').toLowerCase().replace('epsg:', '')}`"
+                              :href  = "`https://epsg.io/${project.crs.epsg}`"
                               target = "_blank"
                               title  = "Docs"
                             >
@@ -338,12 +347,14 @@
                         <td class = "col-sm-10 value">
                           <i  class="fas fa-globe" aria-hidden="true" style="margin-right: 3px;"></i>
                           <a
-                            :href  = "`https://epsg.io/${(layer.config.crs.epsg || '').toLowerCase().replace('epsg:', '')}`"
+                            v-if   = "null != layer.config.crs.epsg"
+                            :href  = "`https://epsg.io/${layer.config.crs.epsg}`"
                             target = "_blank"
                             title  = "Docs"
                           >
                             <b>{{ layer.config.crs.epsg }}</b>
                           </a>
+                          <b v-else>{{ layer.config.crs.authid }}</b>
                         </td>
                       </tr>
 
@@ -564,8 +575,8 @@
     name: "modal-metadata",
 
     data() {
-      // get all layers with no geometry or with a valid EPSG code.
-      const layers  = ApplicationState.project.getLayers().filter(l => 'NoGeometry' === l.getGeometryType() || l.config.crs?.epsg);
+      // get all layers with no geometry or with a CRS identifier.
+      const layers  = ApplicationState.project.getLayers().filter(l => 'NoGeometry' === l.getGeometryType() || l.config.crs?.epsg || l.config.crs?.authid);
       const project = ApplicationState.project.getState();
 
       // @since 4.1.0 set WMS URL if not set by QGIS project
@@ -583,6 +594,11 @@
       if (wfs_layer) {
         project.metadata.wfs_url  = `${project.WMSUrl}?service=WFS&version=1.3.0&request=GetCapabilities`;
         project.metadata.wfs3_url = `${project.WMSUrl}wfs3/`;
+      }
+      //@since 4.2.0 check if exist a layer with wcs capability
+      const wcs_layer = layers.find(l => l.isWcsActive?.());
+      if (wcs_layer) {
+        project.metadata.wcs_url = `${project.WMSUrl}?service=WCS&version=1.0.0&request=GetCapabilities`;
       }
 
       const version = window.initConfig.version.split('-')[0].split('.');

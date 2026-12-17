@@ -309,12 +309,12 @@
           </button>
           <button
             v-if           = "mobileViewport"
-            type           = "button"
-            class          = "btn btn-outline sidebar-hide-button"
-            :aria-label    = "$t('Hide side panel')"
+            type             = "button"
+            class            = "btn btn-outline sidebar-hide-button"
+            :aria-label      = "$t('Hide side panel')"
             :data-i18n-title = "'Hide side panel'"
-            :disabled      = "disabled"
-            @click         = "hideMobileSidebar"
+            :disabled        = "disabled"
+            @click           = "hideMobileSidebar"
           ><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
           <button
             type="button"
@@ -337,6 +337,15 @@
         :hidden  = "!showmainpanel"
         class    = "sidebar-menu"
         @click   = "toggleSidebarItem"
+        id             = "g3w-menu"
+        :hidden        = "!showmainpanel"
+        class          = "sidebar-menu"
+        :class         = "{ 'has-panel': panels.length > 0 }"
+        @click.capture         = "rememberSidebarItem"
+        @keydown.enter.capture = "rememberSidebarItem"
+        @click         = "toggleSidebarItem"
+        role           = "menu"
+        tabindex       = "0"
       >
 
       <li id = "legend" class = "sidebar-item">
@@ -1159,6 +1168,25 @@ export default {
     },
 
     /**
+     * @since 4.2.0 https://github.com/g3w-suite/g3w-client/issues/1007
+     * @param url 
+     */
+    async logout(url) {
+      try {
+        const response = await fetch(url, {
+          method:  'POST',
+          headers: { 'X-CSRFToken': GUI.getCookie('csrftoken') },
+        });
+        if (!response.ok) {
+          throw new Error(`Logout request failed: HTTP ${response.status}`);
+        }
+        window.location.reload();
+      } catch(e) {
+        console.error('Logout failed:', e);
+      }
+    },
+
+    /**
      * @since 3.11.0
      */
     onCustomItemClick(e, item) {
@@ -1367,6 +1395,22 @@ export default {
       GUI.showSidebar();
     },
 
+    /**
+     * Capture the panel owner before child click handlers run, preserving it for nested panels.
+     */
+    rememberSidebarItem(e) {
+      const item = e.target.closest('.sidebar-item');
+      if (this.panels.length && document.body.classList.contains('sidebar-collapse') && item?.classList.contains('panel-active')) {
+        e.preventDefault();
+        e.stopPropagation();
+        GUI.showSidebar();
+        return;
+      }
+      if (0 === this.panels.length && item) {
+        e.currentTarget.dataset.panelOwner = item.id;
+      }
+    },
+
     onBookmarksDialogClose() {
       ApplicationState.sidebar.components.find(item => item.id === 'spatialbookmarks')?.setOpen(false);
     },
@@ -1421,6 +1465,28 @@ export default {
         component.click({ open: true });
       } else if ('legend' === id) {
         this.showLegendPanel();
+      const mini      = document.body.classList.contains('sidebar-mini');
+      const collapsed = document.body.classList.contains('sidebar-collapse');
+
+      const li        = e.target.closest('.sidebar-item');
+      // Reveal the existing panel without triggering the owning plugin again (e.g. editing).
+      if (collapsed && this.panels.length && li.classList.contains('panel-active')) {
+        GUI.showSidebar();
+        return;
+      }
+      const component = ApplicationState.sidebar.components.find(comp => li.id === comp.id);
+
+      // open sidebar only in case of mini/collapsed sidebar and has a component that has a li id collapsible
+      if (mini && collapsed && component?.collapsible) {
+        GUI.showSidebar();
+      }
+
+      const open      = component?.getOpen();
+      const menu      = li.querySelector('.treeview-menu');
+
+      // skip toggling element
+      if (!component || (open && collapsed) || (menu && menu.contains(e.target))) {
+        return;
       }
     },
 

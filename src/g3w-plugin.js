@@ -141,7 +141,7 @@ export class Plugin extends Emitter {
    * @param { Object } config plugin configuration
    */
   setConfig(config = {}) {
-    this.config = 'Object' === toRawType(config) ? config : null;
+    this.config = Object.prototype.toString.call(config) === '[object Object]' ? config : null;
   }
 
   /**
@@ -658,7 +658,6 @@ export class Plugin extends Emitter {
  * - "cdu",
  * - "billboards",
  * - "politowps",
- * - "law",
  * - "cadastre",
  * - "simplereporting"
  * - "sispi-worksite",

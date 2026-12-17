@@ -223,7 +223,7 @@
         :legendplace               = "legendplace"
         :layerstree                = "_layerstree"
         :parent                    = "layerstree"
-        :parent_mutually_exclusive = "!!layerstree.mutually_exclusive"
+        :parent_mutually_exclusive = "!!layerstree['mutually-exclusive']"
       />
     </ul>
 
@@ -235,6 +235,7 @@
 import ApplicationState        from 'g3w-state';
 import GUI                     from 'g3w-app';
 import { getCatalogLayerById } from 'utils/getCatalogLayerById';
+import { normalizeEpsg }       from 'utils/normalizeEpsg';
 import { XHR }                 from 'utils/XHR';
 
 function _setAllLayersVisible(layers) {
@@ -483,7 +484,7 @@ export default {
       }
 
       const visible            = this.layerstree?.parentGroup?.checked ?? true;
-      const mutually_exclusive = this.layerstree?.parentGroup?.mutually_exclusive;
+      const mutually_exclusive = this.layerstree?.parentGroup?.['mutually-exclusive'];
 
       if (!mutually_exclusive) {
         _setAllLayersVisible({ nodes: this.layerstree.nodes, visible });
@@ -524,7 +525,7 @@ export default {
 
       qlayer.setVisible(checked ? !this.layerstree.disabled : false);
 
-      if (checked && this.layerstree.parentGroup?.mutually_exclusive) {
+      if (checked && this.layerstree.parentGroup?.['mutually-exclusive']) {
         this.layerstree.parentGroup.nodes.forEach(n => n.checked = n.id === this.layerstree.id);
       }
 
@@ -618,7 +619,7 @@ export default {
     maybeZoomToLayer(layer) {
       if (this.canZoom(this.layerstree)) {
         let bbox = [layer.bbox.minx, layer.bbox.miny, layer.bbox.maxx, layer.bbox.maxy];
-        let epsg = layer.epsg || GUI.getEpsg();
+        const epsg = normalizeEpsg(layer.crs || layer.epsg) || GUI.getEpsg();
         bbox = epsg === GUI.getEpsg() ? bbox : ol.proj.transformExtent(bbox, epsg, GUI.getEpsg());
         const geometry = ol.extent.containsExtent(ApplicationState.project.state.extent, bbox) ? bbox : ApplicationState.project.state.extent;
         const view     = GUI.getMap().getView();
@@ -873,7 +874,7 @@ export default {
     if (this.isGroup && !this.layerstree.checked) {
       this.onGroupChecked();
     }
-    if (this.isGroup && !this.root && this.parent_mutually_exclusive && !this.layerstree.mutually_exclusive) {
+    if (this.isGroup && !this.root && this.parent_mutually_exclusive && !this.layerstree?.['mutually-exclusive']) {
       this.layerstree.nodes.forEach(node => { node.id && (node.uncheckable = true); })
     }
   },

@@ -74,7 +74,7 @@
 
     <!-- Layer Legend -->
     <li
-      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer"
+      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer && !layerstree.exclude_from_legend"
       @click.prevent.stop = "showLegend"
     >
       <i class = "fas fa-list"></i> {{ $t('legend') }}
@@ -365,8 +365,8 @@
   import { colorFromHsv }        from 'utils/colorFromHsv';
   import { colorToHsv }          from 'utils/colorToHsv';
   import { getCatalogLayerById } from 'utils/getCatalogLayerById';
-  import { downloadFeatures }    from 'utils/downloadFeatures';
   import { copyUrl }             from 'utils/copyUrl';
+  import { normalizeEpsg }       from 'utils/normalizeEpsg';
   import { gettext as _ }        from 'g3w-i18n';
 
   /**
@@ -565,7 +565,7 @@
       },
 
       showDownloadMenu(layer) {
-        downloadFeatures({ layer });
+        GUI.downloadFeatures({ layer });
         this.closeMenu();
       },
 
@@ -701,7 +701,7 @@
       zoomToLayer(layer) {
         try {
           let bbox = [layer.bbox.minx, layer.bbox.miny, layer.bbox.maxx, layer.bbox.maxy];
-          let epsg = layer.epsg || GUI.getEpsg();
+          const epsg = normalizeEpsg(layer.crs || layer.epsg) || GUI.getEpsg();
           bbox = epsg === GUI.getEpsg() ? bbox : ol.proj.transformExtent(bbox, epsg, GUI.getEpsg());
           const geometry = ol.extent.containsExtent(ApplicationState.project.state.extent, bbox) ? bbox : ApplicationState.project.state.extent;
           const view = GUI.getMap().getView();
