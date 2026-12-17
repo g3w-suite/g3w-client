@@ -43,11 +43,11 @@ class BaseLayerControl extends ol.control.Control {
         data-placement = "right"
         title          = "Choose a base layer"
         style          = "
-          width:      80px;
-          height:     80px;
-          background: white var(--img-url) no-repeat center;
-          border:     1px solid rgba(0,0,0,.8);
-          cursor:     pointer;
+          background-image:    var(--img-url);
+          background-repeat:   no-repeat;
+          background-position: center;
+          border:              1px solid rgba(0,0,0,.8);
+          cursor:              pointer;
         "
       ></button>
       <form popover 
