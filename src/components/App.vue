@@ -278,7 +278,7 @@
           :data-i18n-title="ApplicationState.sidebar.tooltip_close || 'close'"
           :disabled="disabled"
           @click="closeSidebar"
-        ><i class="fas fa-times" aria-hidden="true"></i></button>
+        ><i class="far fa-caret-square-left" aria-hidden="true"></i></button>
       </div>
       <!-- SIDEBAR CONTENT -->
       <div

@@ -144,7 +144,8 @@ test('sidebar shell compiles with named icon controls', () => {
   assert.match(descriptor.template.content, /'g3w-ol-toggled': item.open/);
   const sidebar = descriptor.template.content.split('<!-- SIDEBAR MENU -->')[1].split('<ul')[0];
   assert.equal(sidebar.match(/@click="closeSidebar"/g).length, 2);
-  assert.equal(sidebar.match(/class="fas fa-times"/g).length, 2);
+  assert.match(sidebar, /sidebar-section-actions[\s\S]*?class="far fa-caret-square-left"/);
+  assert.match(sidebar, /sidebar-panel-heading[\s\S]*?class="fas fa-times"/);
 });
 
 test('plugin loading uses a Font Awesome plug pulsing until hidden when motion is allowed', () => {
