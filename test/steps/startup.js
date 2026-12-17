@@ -802,6 +802,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
       })),
     };
   }, name);
+  assert.equal(typeof result.geolayer, 'boolean');
   assert.equal(result.geolayer, false);
   assert.equal(result.geometryType, 'NoGeometry');
   assert.equal(result.features.length, 3);
