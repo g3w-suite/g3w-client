@@ -136,7 +136,6 @@
                 <b>{{ $t('homepage') }}</b><i class="fas fa-home" aria-hidden = "true"></i>
               </a>
 
-              <!-- LOGOUT URL -->
                <!-- LOGOUT URL -->
               <a
                 v-if                = "user && user.logout_url"
