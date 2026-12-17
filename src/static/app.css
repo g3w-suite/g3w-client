@@ -1429,7 +1429,7 @@ dialog:is(.usermessage-success, .usermessage-alert, .usermessage-info, .usermess
 
 .tree-item                                          { cursor: pointer; margin-bottom: 3px; position: relative; display: flex; flex-wrap: wrap; gap: 1ch; align-items: flex-start; padding: 3px 5px; border-radius: 8px; transition: background-color .16s ease; }
 .tree-item.selected                                 { background-color: var(--skin-color); }
-.tree-item:not(.disabled, .selected):hover         { background-color: rgb(255 255 255 / 8%); }
+.tree-item:not(.disabled, .selected, .group):hover { background-color: rgb(255 255 255 / 8%); }
 .tree-item:focus-visible                            { outline: 2px solid var(--skin-focus); outline-offset: 1px; }
 .tree-item.selected ul.layer-categories             { background-color: var(--bgcolor); }
 .tree-item.group > .tree-node-title                 { font-weight: bold; }
