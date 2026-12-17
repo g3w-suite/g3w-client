@@ -691,6 +691,41 @@ async function submitLayer(page, name) {
   await page.waitForFunction(name => g3w.app.getLayerByName(name) && !document.querySelector('#modal-addlayer').open, name);
 }
 
+Then('the map drop area opens the file dialog for a dropped CSV', async function () {
+  // Debug target: this scenario exercises the real map drop event and modal file parser.
+  const page = this.corePage;
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer')?.open);
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.file_type === 'csv');
+  const result = await page.evaluate(async () => {
+    const vm = document.querySelector('#modal-addlayer').__vue__;
+    await vm.fetchWMS('http://invalid.test');
+    return {
+      type: document.querySelector('#add-layer-type').value,
+      name: vm.layer_name,
+      wmsBlocked: 'file' === vm.layer_type && '' === vm.error_message,
+    };
+  });
+  assert.equal(result.type, 'file');
+  assert.equal(result.name, 'dropped.csv');
+  assert.equal(result.wmsBlocked, true);
+
+  await page.evaluate(() => document.querySelector('#modal-addlayer').__vue__.close());
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['unsupported'], 'notes.txt', { type: 'text/plain' }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('#modal-addlayer').evaluate(dialog => dialog.open), false);
+});
+
 Then('external catalog group controls react to imported layers and remove them together', async function () {
   const page = this.corePage;
   await page.locator('.cookie-button').click();
@@ -786,7 +821,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
   ].join('\n');
   await openLayerDialog(page, 'file');
   await uploadLayer(page, name, csv);
-  await page.locator('#g3w-select-separator').selectOption(';');
+  assert.equal(await page.locator('#g3w-select-separator').inputValue(), ';');
   await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.olLayer !== null);
   assert.equal(await page.locator('#projection-layer').count(), 0);
   await submitLayer(page, name);

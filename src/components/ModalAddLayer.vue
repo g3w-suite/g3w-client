@@ -343,7 +343,7 @@
           <!-- CSV FILE (parsing options) -->
           <div v-if = "'csv' === file_type" class = "form-group csv-options">
             <label for = "g3w-select-separator">{{ $t('Delimiter') }}</label>
-            <select id = "g3w-select-separator" class = "form-control" v-model = "csv_separator" @change="parseFile">
+            <select id = "g3w-select-separator" class = "form-control" v-model = "csv_separator" @change="onCSVSeparatorChange">
               <option>,</option>
               <option>;</option>
             </select>
@@ -602,6 +602,12 @@ function _CSVToArray(text, separator = ',') {
   return data;
 }
 
+function _detectCSVSeparator(text) {
+  // Debugging CSV imports: inspect the header first, without touching any data rows.
+  const header = text.split(/\r?\n/, 1)[0].replace(/^\uFEFF/, '');
+  return (header.match(/;/g)?.length || 0) > (header.match(/,/g)?.length || 0) ? ';' : ',';
+}
+
 export default {
 
   /** @since 3.11.0 */
@@ -649,6 +655,7 @@ export default {
       csv_y:            null,
       csv_wkt:          null, //@since 3.11.0
       csv_separator:    ',',
+      csv_separator_auto: true,
       name:             undefined,  // name of saved layer
       title:            null,       // title of layer
       layers:           [],         // Array of layers
@@ -660,6 +667,7 @@ export default {
       tms_projection:  'EPSG:3857',
       tms_visible:     true,
       tms_opacity:     1,
+      wms_abort:       null,
     }
   },
 
@@ -796,11 +804,6 @@ export default {
     },
 
     async layer_type(type, oldtype) {
-      if (type && oldtype) {
-        this.layer_type = undefined;
-        await this.$nextTick();
-        this.layer_type = type;
-      }
       if ('file' === oldtype) {
         this.unloadFile();
       }
@@ -820,6 +823,28 @@ export default {
   },
 
   methods: {
+
+    async loadDroppedFile(file) {
+      // Reset both file and WMS state before switching modes: stale WMS state can trigger an unrelated fetch.
+      this.unloadFile();
+      this.unloadWMS();
+      this.loading       = false;
+      this.error_message = '';
+      this.layer_type    = 'file';
+      await this.$nextTick();
+      const input = this.$refs.input_file;
+      if (!input) return;
+      const data = new DataTransfer();
+      data.items.add(file);
+      input.files = data.files;
+      input.dispatchEvent(new Event('change'));
+      $('#modal-addlayer').modal('show');
+    },
+
+    onCSVSeparatorChange(e) {
+      this.csv_separator_auto = false;
+      this.parseFile(e);
+    },
 
     /** Synchronize the HSV controls when the layer color is initialized or reset. */
     syncColorPicker(value) {
@@ -981,7 +1006,11 @@ export default {
         // CSV file: use the header to suggest geometry fields; manual selections survive reparsing.
         // @since 4.2.0
         if ('csv' === this.file_type) {
-          data         = _CSVToArray(await input.files[0].text(), this.csv_separator);
+          const csvText = await input.files[0].text();
+          if (e?.target === input || this.csv_separator_auto) {
+            this.csv_separator = _detectCSVSeparator(csvText);
+          }
+          data         = _CSVToArray(csvText, this.csv_separator);
           const X      = ['x', 'lng', 'longitude', 'longitudine'];
           const Y      = ['y', 'lat', 'latitude', 'latitudine'];
           // unnamed header columns get a positional name
@@ -1056,6 +1085,7 @@ export default {
             'gpx'    : new ol.format.GPX(),
             'gml'    : new ol.format.WMSGetFeatureInfo(),
             'geojson': new ol.format.GeoJSON(),
+            'json'   : new ol.format.GeoJSON(),
             'zip'    : new ol.format.GeoJSON(),
             'kml'    : new ol.format.KML({ extractStyles: false }),
             'kmz'    : new ol.format.KML({ extractStyles: false }),
@@ -1223,6 +1253,8 @@ export default {
       this.csv_x                   = null;
       this.csv_y                   = null;
       this.csv_wkt                 = null;
+      this.csv_separator           = ',';
+      this.csv_separator_auto      = true;
       //reset input file value to null to accept new file
       if (this.$refs.input_file) {
         this.$refs.input_file.value = null;
@@ -1242,7 +1274,9 @@ export default {
     },
 
     unloadWMS() {
-      let url              = this.url;
+      // Abort the fetch that initiated this state to avoid late responses overwriting file mode.
+      this.wms_abort?.abort();
+      this.wms_abort = null;
       this.url             = '';
       this.error_message   = '';
       this.wms_config      = null;
@@ -1252,8 +1286,6 @@ export default {
       this.wms_styles      = [];
       this.name            = null;
       this.loading         = false;
-      // HOTFIX: for wms name not showed when unloading server connection
-      setTimeout(() => this.url = url);
     },
 
     /**
@@ -1405,12 +1437,19 @@ export default {
      * @returns { WmsLayersPanel }
      */
     async fetchWMS(url) {
+      // WMS requests must never run while the modal is parsing or displaying a local file.
+      if ('wms' !== this.layer_type) {
+        return;
+      }
       this.loading = true;
+      this.wms_abort?.abort();
+      this.wms_abort = new AbortController();
       try {
         const config = await XHR.post({
           url:         `${window.initConfig.interfaceowsurl}`,
           contentType: 'application/json',
-          data:        JSON.stringify({ url: url || this.url, service: "wms" })
+          data:        JSON.stringify({ url: url || this.url, service: "wms" }),
+          signal:      this.wms_abort.signal,
         });
 
         // skip on invalid response
@@ -1448,8 +1487,10 @@ export default {
         this.wms_config    = config;
         this.error_message = null;
       } catch(e) {
-        console.warn(e);
-        this.error_message = e;
+        if ('wms' === this.layer_type && 'AbortError' !== e?.name) {
+          console.warn(e);
+          this.error_message = e;
+        }
       }
       this.loading = false;
     },
