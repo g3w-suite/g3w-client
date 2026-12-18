@@ -103,6 +103,18 @@ Feature: Offline production application
   Scenario: CSV imports report invalid rows and retain valid points
     Then the production add-layer dialog imports valid CSV rows and reports invalid coordinates
 
+  @external-layer-workflows @covers:src/components/ModalAddLayer.vue
+  Scenario: CSV duplicate headers remain distinct and WKT can be deselected
+    Then the production add-layer dialog preserves duplicate CSV headers and allows clearing WKT
+
+  @external-layer-workflows @covers:src/components/ModalAddLayer.vue @covers:src/g3w-app.js
+  Scenario: CSV imports without coordinates remain alphanumeric
+    Then the production add-layer dialog imports a geometryless CSV as an alphanumeric table
+
+  @external-layer-workflows @covers:src/components/App.vue @covers:src/components/ModalAddLayer.vue
+  Scenario: Dropping a file on the map opens the local-file layer dialog
+    Then the map drop area opens the file dialog for a dropped CSV
+
   @external-layer-workflows @covers:src/components/ModalAddLayer.vue @covers:src/g3w-app.js
   Scenario: A compressed KML file is unpacked before import
     Then the production add-layer dialog imports a local KMZ archive
