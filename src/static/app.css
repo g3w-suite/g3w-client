@@ -722,7 +722,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 
 /** mobile menu */
 @media (max-width: 767px) {
-  .navbar-toggler                                             { color: #fff; padding: 12px; font-size: 1.3em; position: absolute; z-index: 101; right: 0; top: 0; display: block; border: 0;background: none;}
+  .navbar-toggler                                             { color: #fff; padding: 12px; font-size: 1.3em; position: absolute; z-index: 101; right: 0; top: 0; display: block; border: 0; border-left: 2px solid rgb(255 255 255 / 55%); background: none; }
   .main-sidebar,
   .sidebar-aside-toggle                                       { transition: none !important; }
   /* The active mobile tool fills the screen; its toolbar is not shown over the content. */
@@ -779,6 +779,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
     background: transparent;
     border: 1px solid #fff;
     cursor: pointer;
+    border-radius: 50%;
   }
   .mobile-navbar-dialog .nav-links > li.nav-lang {
     position: absolute;
