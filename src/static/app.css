@@ -558,10 +558,11 @@ fieldset[disabled] .btn-warning:is(:hover, :focus, .focus)           { backgroun
 .sidebar-section-actions                                           { margin: 10px 15px 5px; }
 .main-sidebar .sidebar-control-title                               { flex: 1; min-width: 0; margin: 0; font-size: 1.8rem; line-height: 1.5; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
 .main-sidebar .sidebar-hide-button                                 { flex: 0 0 34px; width: 34px; height: 34px; padding: 0; }
-.main-sidebar .dialog-close-button.sidebar-close-button            { box-sizing: border-box; display: grid; flex: 0 0 44px; place-items: center; width: 44px; min-width: 44px; height: 44px; margin-left: auto; padding: 0; border: 1px solid #cbd7da; border-radius: 999px !important; appearance: none; background: #fff; background-clip: padding-box; color: #263238; overflow: hidden; font-size: 1.6rem; line-height: 1; transition: background-color .16s ease, border-color .16s ease; }
-.main-sidebar .dialog-close-button.sidebar-close-button:hover      { border-color: #7b9299; background: #e8f0f1; color: #263238; }
+.main-sidebar .sidebar-close-button                                { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; padding: 0; margin-left: auto; border: 1px solid rgb(255 255 255 / 32%); border-radius: 10px; background: rgb(255 255 255 / 7%); color: #fff; transition: background-color .16s ease, border-color .16s ease; }
+.main-sidebar .sidebar-close-button:hover                           { border-color: rgb(255 255 255 / 58%); background: rgb(255 255 255 / 14%); color: #fff; }
+.main-sidebar .sidebar-close-button > i                             { font-size: 1.6rem; }
 .main-sidebar .sidebar-close-button:disabled                        { opacity: .5; cursor: not-allowed; }
-.main-sidebar .sidebar-close-button:focus-visible                   { outline: 0; box-shadow: 0 0 0 3px #b9eaf3; }
+.main-sidebar .sidebar-close-button:focus-visible                   { outline: 2px solid #b9eaf3; outline-offset: 2px; }
 .sidebar-panel .g3w-panel .g3w-panel-form button.run_button        { margin-top: 5px; font-weight: bold; }
 .sidebar-panel-placeholder h3                                      { margin-top: 0; }
 /* With a panel open, the collapsed menu shows only icons and highlights its owner. */
@@ -721,9 +722,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 
 /** mobile menu */
 @media (max-width: 767px) {
-  .navbar-toggler                                             { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 8px 14px; position: absolute; z-index: 101; right: 0; top: 0; border: 0; border-left: 1px solid rgb(255 255 255 / 32%); border-radius: 0; background: transparent; box-shadow: none; color: #fff; font-size: 1.3em; cursor: pointer; }
-  .navbar-toggler:hover,
-  .navbar-toggler:focus-visible                               { background: rgb(255 255 255 / 10%); outline: 2px solid rgb(255 255 255 / 75%); outline-offset: -3px; }
+  .navbar-toggler                                             { color: #fff; padding: 12px; font-size: 1.3em; position: absolute; z-index: 101; right: 0; top: 0; display: block; border: 0;background: none;}
   .main-sidebar,
   .sidebar-aside-toggle                                       { transition: none !important; }
   /* The active mobile tool fills the screen; its toolbar is not shown over the content. */
@@ -780,7 +779,6 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
     background: transparent;
     border: 1px solid #fff;
     cursor: pointer;
-    border-radius: 50%;
   }
   .mobile-navbar-dialog .nav-links > li.nav-lang {
     position: absolute;
