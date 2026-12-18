@@ -148,6 +148,7 @@ Then('relation table controls preserve server parameters and feature identities'
     const select = view.$el.querySelector('.table-toolbar select');
     select.value = '25';
     select.dispatchEvent(new Event('change', { bubbles: true }));
+    await Vue.nextTick();
     await coreTestExports.waitFor(() => view.table.page_size === 25 && !g3w.state.content.loading, 2000);
     return { page, rows: view.table.rows, actions: relationEffects.actions, ids: view.table.rows_fid };
   });

@@ -9,13 +9,14 @@
     class  = "treeview-menu menu-items"
   >
 
+    <template v-if = "!showaddform">
     <!-- BOOKMARS LIST -->
     <li v-if = "is_staff" class = "content-bookmarks" style = "display: flex; justify-content: space-between; background: transparent; border-radius: 0;cursor: unset;">
-      <span :hidden = "is_mobile">{{ $t('Project Bookmarks') }}</span>
+      <span>{{ $t('Project Bookmarks') }}</span>
       <a
-        :hidden         = "is_mobile"
         :href           = "`https://docs.qgis.org/3.34/${lang}/docs/user_manual/map_views/map_view.html#bookmarking-extents-on-the-map`"
         target          = "_blank"
+        :aria-label     = "$t('QGIS Docs')"
         data-i18n-title = "QGIS Docs"
         data-placement  = "right"
         style           = "padding: 5px 0;"
@@ -28,10 +29,15 @@
       <li v-if = "bookmark.nodes">
         <details>
           <summary>{{ bookmark.name }}</summary>
-          <ul style = "margin-left: 10px;">
+          <ul class = "bookmark-group-items">
             <li v-for = "node in bookmark.nodes"
               @click.stop         = "gotoSpatialBookmark(node)"
-              @keydown.enter.stop = "gotoSpatialBookmark(node)"
+              @mouseenter          = "previewBookmark(node)"
+              @mouseleave          = "clearPreview"
+              @focus.self          = "previewBookmark(node)"
+              @blur.self           = "clearPreview"
+              @keydown.enter.self.stop = "gotoSpatialBookmark(node)"
+              @keydown.space.self.prevent.stop = "gotoSpatialBookmark(node)"
               class               = "spatial-bookmark"
               role                = "button"
               tabindex            = "0"
@@ -42,9 +48,10 @@
                 type           = "button"
                 @click.stop    = "shareBookmark(node)" 
                 title          = "Share via link"
+                :aria-label    = "$t('Share via link')"
                 data-placement = "top"
                 style          = "margin-left: auto; padding: 5px;"
-                class          = "sidebar-button"
+                class          = "map-theme-action"
               >
                 <i aria-hidden="true" class = "fa fa-share-alt"></i>
               </button>
@@ -54,7 +61,12 @@
       </li>
       <li v-else
         @click.stop         = "gotoSpatialBookmark(bookmark)"
-        @keydown.enter.stop = "gotoSpatialBookmark(bookmark)"
+        @mouseenter          = "previewBookmark(bookmark)"
+        @mouseleave          = "clearPreview"
+        @focus.self          = "previewBookmark(bookmark)"
+        @blur.self           = "clearPreview"
+        @keydown.enter.self.stop = "gotoSpatialBookmark(bookmark)"
+        @keydown.space.self.prevent.stop = "gotoSpatialBookmark(bookmark)"
         class               = "spatial-bookmark"
         role                = "button"
         tabindex            = "0"
@@ -65,8 +77,9 @@
           type           = "button"
           @click.stop    = "shareBookmark(bookmark)" 
           title          = "Share via link"
+          :aria-label    = "$t('Share via link')"
           data-placement = "top"
-          class          = "sidebar-button"
+          class          = "map-theme-action"
           style          = "margin-left: auto; padding: 5px;"
         >
           <i aria-hidden="true" class = "fa fa-share-alt"></i>
@@ -76,43 +89,31 @@
 
     <li
       class = "content-bookmarks"
-      style = "display: flex; justify-content: space-between; align-items: center; margin-top: 10px;background: transparent; border-radius: 0;cursor: unset;"
+      style = "display: flex; justify-content: space-between; align-items: center; background: transparent; border-radius: 0;cursor: unset;"
     >
-      <span :hidden = "is_mobile">{{ $t('User Bookmarks') }}</span>
+      <span>{{ $t('User Bookmarks') }}</span>
       <button
         type        = "button"
-        :hidden     = "is_mobile"
         title       = "add"
+        :aria-label = "$t('add')"
         @click.stop = "showAddForm"
-        class       = "sidebar-button"
+        ref         = "add_bookmark_button"
+        class       = "map-theme-add"
         style       = "padding: 5px; font-size: 1.2em;"
       >
         <i aria-hidden="true" class = "fas fa-plus-square"></i>
       </button>
-      <!-- ADD NEW BOOKMARK (FORM) -->
-      <dialog ref = "add_bookmark" @beforetoggle = "onBeforetoggle">
-        <div style = "display: flex; justify-content: end">
-          <button
-            type        = "button"
-            title       = "close"
-            @click.stop = "showaddform = false"
-            class       = "fas fa-times"
-            style       = "border: medium;line-height: 1;font-weight: 700;font-size: 15px;background: none;width: 40px;height: 40px;"
-          ></button>
-        </div>
-        <form @submit.prevent = "addBookMark">
-          <label for = "add-bokmark">{{ $t('Name of new spatial bookmark') }} *</label>
-          <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
-          <button type = "submit" class = "btn btn-block btn-success" style = "margin-top: 20px;">{{ $t('add') }}</button>
-        </form>
-        
-      </dialog>
     </li>
 
     <li
       v-for               = "bookmark in user_bookmarks"
       @click.stop         = "gotoSpatialBookmark(bookmark)"
-      @keydown.enter.stop = "gotoSpatialBookmark(bookmark)"
+      @mouseenter          = "previewBookmark(bookmark)"
+      @mouseleave          = "clearPreview"
+      @focus.self          = "previewBookmark(bookmark)"
+      @blur.self           = "clearPreview"
+      @keydown.enter.self.stop = "gotoSpatialBookmark(bookmark)"
+      @keydown.space.self.prevent.stop = "gotoSpatialBookmark(bookmark)"
       class               = "spatial-bookmark"
       role                = "button"
       tabindex            = "0"
@@ -123,22 +124,39 @@
         type           = "button"
         @click.stop    = "shareBookmark(bookmark)"
         title          = "Share via link"
+        :aria-label    = "$t('Share via link')"
         data-placement = "top"
         style          = "margin-left: auto; margin-right: 5px; padding: 5px;"
-        class          = "sidebar-button"
+        class          = "map-theme-action"
       >
         <i aria-hidden="true" class = "fa fa-share-alt"></i>
       </button>
 
       <button
+        type            = "button"
         @click.stop     = "removeBookMark(bookmark.id)" 
         title           = "Delete"
+        :aria-label     = "$t('delete')"
         data-placement  = "top"
-        class           = "sidebar-button"
-        style           = "color: red; padding: 5px;"
+        class           = "map-theme-action map-theme-delete"
+        style           = "padding: 5px;"
       >
         <i aria-hidden="true" class = "fas fa-trash"></i>
       </button>
+    </li>
+    </template>
+
+    <li v-else class = "add-bookmark-form">
+      <button type = "button" class = "bookmark-back" @click = "closeAddForm">
+        <i class = "fas fa-chevron-left" aria-hidden = "true"></i> {{ $t('back') }}
+      </button>
+      <form @submit.prevent = "addBookMark">
+        <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
+        <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
+        <div class = "add-bookmark-actions">
+          <button type = "submit" class = "btn btn-success">{{ $t('add') }}</button>
+        </div>
+      </form>
     </li>
 
   </ul>
@@ -185,6 +203,8 @@
         user_bookmarks: SAVED_BOOKMARKS[gid],
 
         addbookmarkinput: null,
+
+        previewToken: 0,
       }
     },
 
@@ -200,22 +220,6 @@
         return ApplicationState.language;
       },
 
-      /** @since 4.0.0 */
-      is_mobile() {
-        return window.innerWidth < 767;
-      }
-
-    },
-
-    watch: {
-      async showaddform(bool) {
-        // remove all "col-sm-12" classes so input is adapted to 100% width
-        if (bool) {
-          this.$refs.add_bookmark.showModal();
-        } else {
-          this.$refs.add_bookmark.close();
-        }
-      },
     },
 
     methods: {
@@ -238,10 +242,11 @@
         });
 
         this.saveUserBookMarks();
-        this.showaddform = false;
+        this.closeAddForm();
       },
 
       removeBookMark(id) {
+        this.clearPreview();
         this.user_bookmarks = this.user_bookmarks.filter(b => id !== b.id);
         this.saveUserBookMarks();
       },
@@ -253,38 +258,62 @@
         window.localStorage.setItem('SPATIALBOOKMARKS', JSON.stringify(SAVED_BOOKMARKS || '{}'));
       },
 
-      showAddForm() {
+      async showAddForm() {
         this.addbookmarkinput = null;
         this.showaddform      = true;
+        await this.$nextTick();
+        this.$refs.add_bookmark_input?.focus();
+      },
+
+      async closeAddForm() {
+        this.showaddform = false;
+        await this.$nextTick();
+        this.$refs.add_bookmark_button?.focus();
+      },
+
+      async getBookmarkExtent({ extent, crs }) {
+        if (normalizeEpsg(crs) === GUI.getEpsg()) {
+          return extent;
+        }
+        const projection = await ApplicationState.projections.set(crs);
+        return ol.proj.transformExtent(extent, projection, GUI.getProjection());
+      },
+
+      async previewBookmark(bookmark) {
+        const token  = ++this.previewToken;
+        const extent = await this.getBookmarkExtent(bookmark);
+        if (token === this.previewToken) {
+          GUI.highlight(ol.geom.Polygon.fromExtent(extent), { zoom: false, duration: Infinity });
+        }
+      },
+
+      clearPreview() {
+        this.previewToken++;
+        GUI.highlight(false);
       },
 
       async gotoSpatialBookmark({ extent, crs }) {
+        this.clearPreview();
+        this.$el.closest('.bookmarks-dialog')?.close();
         // automatically hide sidebar on mobile
         if (window.innerWidth < 767) {
           GUI.hideSidebar();
         }
-        const crsCode = normalizeEpsg(crs);
-        if (crsCode !== GUI.getEpsg()) {
-          const projection = await ApplicationState.projections.set(crs);
-          extent = ol.proj.transformExtent(extent, projection, GUI.getProjection())
-        }
         // make use of `force: true` parameter to get resolution from computed `extent`
-        await GUI.zoomToExtent(extent, { force: true });
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      onBeforetoggle(e) {
-        if ('closed' === e.newState) {
-          this.showaddform = false;
-        }
+        await GUI.zoomToExtent(await this.getBookmarkExtent({ extent, crs }), { force: true });
       },
 
     },
 
     created() {
-      this.$on('close', () => this.showaddform = false);
+      this.$on('close', () => {
+        this.showaddform = false;
+        this.clearPreview();
+      });
+    },
+
+    beforeDestroy() {
+      this.clearPreview();
     },
 
   };
@@ -293,21 +322,166 @@
 <style>
   .content-bookmarks {
     font-weight: bold;
-    color: #ffffff;
+    color: inherit;
     padding: 5px;
-    border-bottom: 1px solid #fff;
+    border-bottom: 1px solid #52636b;
     margin-bottom: 2px;
+  }
+
+  .bookmarks-dialog #g3w-spatial-bookmarks,
+  .bookmarks-dialog #g3w-spatial-bookmarks ul {
+    display: block;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .bookmarks-dialog #g3w-spatial-bookmarks {
+    color: #263238;
+  }
+
+  .bookmarks-dialog .content-bookmarks {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0 8px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    color: #36505a;
+    background: #edf3f4 !important;
+  }
+
+  .bookmarks-dialog .content-bookmarks:first-child {
+    margin-top: 0;
+  }
+
+  .bookmarks-dialog details {
+    margin: 0 0 10px;
+    overflow: hidden;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .bookmarks-dialog .bookmark-group-items {
+    padding: 10px 8px 2px !important;
+  }
+
+  .bookmarks-dialog summary {
+    padding: 12px 14px !important;
+    color: #263238;
+    background: #f4f7f8;
+    cursor: pointer;
   }
 
   .spatial-bookmark {
     display: flex;
-    align-items: baseline;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
     justify-content: space-between;
-    padding: 5px !important;
+    padding: 8px 10px !important;
   }
 
-  .spatial-bookmark:hover {
-    background-color: var(--bgcolor) !important;
+  .bookmarks-dialog .spatial-bookmark {
+    margin-bottom: 8px;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    color: #263238 !important;
+    background: #f4f7f8;
+  }
+
+  .spatial-bookmark:hover,
+  .spatial-bookmark:focus-visible {
+    color: #163e49 !important;
+    background-color: #e4f0f2;
+  }
+
+  .bookmarks-dialog .spatial-bookmark > .map-theme-action {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+  }
+
+  .spatial-bookmark:focus-visible {
+    outline: 2px solid #245b67;
+    outline-offset: 2px;
+  }
+
+  .bookmarks-dialog .add-bookmark-form {
+    margin: 0 0 8px;
+    padding: 12px;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .bookmarks-dialog .add-bookmark-form label {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .bookmark-back {
+    min-height: 44px;
+    margin-bottom: 12px;
+    padding: 6px 10px;
+    border: 1px solid #aabcc1;
+    border-radius: 6px;
+    color: #245b67;
+    background: #fff;
+    font-weight: 700;
+  }
+
+  .bookmarks-dialog .bookmark-back {
+    position: absolute;
+    z-index: 2;
+    top: 16px;
+    right: 76px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+  }
+
+  .bookmarks-dialog:has(.bookmark-back) .map-themes-header h2 {
+    padding-right: 100px;
+  }
+
+  .bookmarks-dialog:has(.bookmark-back) .dialog-close-button {
+    align-self: flex-start;
+  }
+
+  .bookmark-back:focus-visible {
+    outline: 2px solid #245b67;
+    outline-offset: 2px;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success {
+    min-width: 120px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    background: #087343;
+    font-weight: 700;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success:hover {
+    background: #075c37;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success:focus-visible {
+    outline: 3px solid #176b83;
+    outline-offset: 2px;
   }
 
   #add-bookmark:user-invalid {

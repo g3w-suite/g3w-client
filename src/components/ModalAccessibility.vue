@@ -14,7 +14,7 @@
         <h3>{{ $t('Accessibility') }}</h3>
         <button
           type         = "button"
-          class        = "a11y-close"
+          class        = "dialog-close-button"
           :aria-label  = "$t('close')"
           @click       = "close"
         >
@@ -254,7 +254,6 @@ export default {
 dialog                        { border: 0; border-radius: 3px; padding: 18px; }
 .a11y-header                  { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ddd; }
 .a11y-header h3               { margin: 0; font-size: 1.3em; font-weight: 700; }
-.a11y-close                   { width: 32px; height: 32px; border: 0; background: transparent; color: inherit; }
 .a11y-section                 { padding: 14px 0; border-bottom: 1px solid #ddd; }
 .a11y-section legend          { margin: 0 0 10px; border: 0; font-size: 1.05em; font-weight: 700; }
 .a11y-row, .a11y-toggle       { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin: 0; font-weight: 400; }
