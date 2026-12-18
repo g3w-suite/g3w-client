@@ -5565,7 +5565,14 @@ export default new (class GUI extends Emitter {
   info() {
     Promise
       .allSettled([
-        new Promise((resolve) => $script('https://unpkg.com/platform@1.3.6/platform.js', resolve)),
+        new Promise((resolve) => {
+          const script = document.createElement('script');
+          script.src = 'https://unpkg.com/platform@1.3.6/platform.js';
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = resolve;
+          document.head.appendChild(script);
+        }),
         new Promise((resolve) => this.state.complete ? resolve() : this.state.on('complete', resolve))
       ])
       .finally(async () => {
