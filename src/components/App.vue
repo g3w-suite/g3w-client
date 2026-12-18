@@ -273,12 +273,12 @@
         ><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
         <button
           type="button"
-          class="btn btn-outline sidebar-close-button"
+          class="dialog-close-button sidebar-close-button"
           :aria-label="$t(ApplicationState.sidebar.tooltip_close || 'close')"
           :data-i18n-title="ApplicationState.sidebar.tooltip_close || 'close'"
           :disabled="disabled"
           @click="closeSidebar"
-        ><i class="far fa-caret-square-left" aria-hidden="true"></i></button>
+        ><i class="fas fa-times" aria-hidden="true"></i></button>
       </div>
       <!-- SIDEBAR CONTENT -->
       <div
@@ -319,12 +319,12 @@
           ><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
           <button
             type="button"
-            class="btn btn-outline sidebar-close-button"
+            class="dialog-close-button sidebar-close-button"
             :aria-label="$t(ApplicationState.sidebar.tooltip_close || 'close')"
             :data-i18n-title="ApplicationState.sidebar.tooltip_close || 'close'"
             :disabled="disabled || false === ApplicationState.sidebar.btn_close"
             @click="closeSidebar"
-          ><i class="far fa-caret-square-left" aria-hidden="true"></i></button>
+          ><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div
