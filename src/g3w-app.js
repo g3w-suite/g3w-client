@@ -1171,6 +1171,9 @@ export default new (class GUI extends Emitter {
       this.makeDraggable(dialog, dialog.querySelector('header'));
       dialog.setAttribute('data-draggable', '');
     }
+    if (draggable) {
+      ['margin', 'inset', 'left', 'top', 'transition'].forEach(property => dialog.style.removeProperty(property));
+    }
     if (dialog.hasAttribute('data-map-interactive')) {
       dialog.show();
     } else {

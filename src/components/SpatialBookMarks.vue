@@ -28,7 +28,7 @@
       <li v-if = "bookmark.nodes">
         <details>
           <summary>{{ bookmark.name }}</summary>
-          <ul style = "margin-left: 10px;">
+          <ul class = "bookmark-group-items">
             <li v-for = "node in bookmark.nodes"
               @click.stop         = "gotoSpatialBookmark(node)"
               @mouseenter          = "previewBookmark(node)"
@@ -88,7 +88,7 @@
 
     <li
       class = "content-bookmarks"
-      style = "display: flex; justify-content: space-between; align-items: center; margin-top: 10px;background: transparent; border-radius: 0;cursor: unset;"
+      style = "display: flex; justify-content: space-between; align-items: center; background: transparent; border-radius: 0;cursor: unset;"
     >
       <span>{{ $t('User Bookmarks') }}</span>
       <button
@@ -101,24 +101,17 @@
       >
         <i aria-hidden="true" class = "fas fa-plus-square"></i>
       </button>
-      <!-- ADD NEW BOOKMARK (FORM) -->
-      <dialog ref = "add_bookmark" data-tool-dialog :aria-label = "$t('Name of new spatial bookmark')" @beforetoggle = "onBeforetoggle" @close = "onAddBookmarkClose">
-        <div style = "display: flex; justify-content: end">
-          <button
-            type        = "button"
-            title       = "close"
-            :aria-label = "$t('close')"
-            @click.stop = "showaddform = false"
-            class       = "dialog-close-button"
-          ><i class = "fas fa-times" aria-hidden = "true"></i></button>
+    </li>
+
+    <li v-if = "showaddform" class = "add-bookmark-form">
+      <form @submit.prevent = "addBookMark">
+        <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
+        <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
+        <div class = "add-bookmark-actions">
+          <button type = "button" class = "btn" @click.stop = "showaddform = false">{{ $t('close') }}</button>
+          <button type = "submit" class = "btn btn-success">{{ $t('add') }}</button>
         </div>
-        <form @submit.prevent = "addBookMark">
-          <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
-          <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
-          <button type = "submit" class = "btn btn-block btn-success" style = "margin-top: 20px;">{{ $t('add') }}</button>
-        </form>
-        
-      </dialog>
+      </form>
     </li>
 
     <li
@@ -224,17 +217,6 @@
 
     },
 
-    watch: {
-      async showaddform(bool) {
-        // remove all "col-sm-12" classes so input is adapted to 100% width
-        if (bool) {
-          GUI.showToolDialog(this.$refs.add_bookmark);
-        } else {
-          this.$refs.add_bookmark.close();
-        }
-      },
-    },
-
     methods: {
 
       /**
@@ -270,9 +252,11 @@
         window.localStorage.setItem('SPATIALBOOKMARKS', JSON.stringify(SAVED_BOOKMARKS || '{}'));
       },
 
-      showAddForm() {
+      async showAddForm() {
         this.addbookmarkinput = null;
         this.showaddform      = true;
+        await this.$nextTick();
+        this.$refs.add_bookmark_input?.focus();
       },
 
       async getBookmarkExtent({ extent, crs }) {
@@ -305,23 +289,6 @@
         }
         // make use of `force: true` parameter to get resolution from computed `extent`
         await GUI.zoomToExtent(await this.getBookmarkExtent({ extent, crs }), { force: true });
-      },
-
-      /**
-       * @since 4.1.0
-       */
-      onBeforetoggle(e) {
-        if ('closed' === e.newState) {
-          this.showaddform = false;
-        }
-      },
-
-      onAddBookmarkClose(event) {
-        const dialog = this.$el.closest('.bookmarks-dialog');
-        if (dialog && 'replace' !== event.target.returnValue) {
-          GUI.showToolDialog(dialog);
-          GUI.getComponent('spatialbookmarks').setOpen(true);
-        }
       },
 
     },
@@ -365,7 +332,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 12px 0 6px;
+    margin: 16px 0 8px;
     padding: 8px 10px;
     border: 0;
     border-radius: 8px;
@@ -378,11 +345,15 @@
   }
 
   .bookmarks-dialog details {
-    margin: 0 0 6px;
+    margin: 0 0 10px;
     overflow: hidden;
     border: 1px solid #d6e0e2;
     border-radius: 8px;
     background: #fff;
+  }
+
+  .bookmarks-dialog .bookmark-group-items {
+    padding: 10px 8px 2px !important;
   }
 
   .bookmarks-dialog summary {
@@ -402,7 +373,7 @@
   }
 
   .bookmarks-dialog .spatial-bookmark {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     border: 1px solid #d6e0e2;
     border-radius: 8px;
     color: #263238 !important;
@@ -425,6 +396,26 @@
   .spatial-bookmark:focus-visible {
     outline: 2px solid #245b67;
     outline-offset: 2px;
+  }
+
+  .bookmarks-dialog .add-bookmark-form {
+    margin: 0 0 8px;
+    padding: 12px;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .bookmarks-dialog .add-bookmark-form label {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
   }
 
   #add-bookmark:user-invalid {
