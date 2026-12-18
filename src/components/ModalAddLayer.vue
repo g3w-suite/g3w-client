@@ -1624,7 +1624,6 @@ export default {
   .csv-message {
     margin: 15px 0 0;
     padding: 8px 12px;
-    border-radius: 3px;
     background-color: #fff;
     border-left: 3px solid var(--skin-color);
     color: #555;
@@ -1638,7 +1637,6 @@ export default {
     gap: 10px;
     margin: 15px 0;
     padding: 10px 12px;
-    border-radius: 4px;
     border-left: 4px solid var(--skin-primary);
     background-color: hsl(from var(--skin-primary) h s 95%);
     color: #333;
