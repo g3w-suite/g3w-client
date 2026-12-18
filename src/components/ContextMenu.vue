@@ -146,7 +146,7 @@
         v-if = "canShowOpacityPicker(layer)"
       >
         <i class = "fas fa-sliders-h"></i>
-        {{ $t('Opacity') }} ({{ (layer.opacity / 100) }})
+        {{ $t('Opacity') }} ({{ isExternalVectorLayer(layer) ? layer.opacity : (layer.opacity / 100) }})
         <i class = "fas fa-chevron-right" style = "position: absolute; right: 0; margin-top: 3px"></i>
         <ul class = "sub-contex-menu">
           <li style = "display: list-item;">
@@ -155,9 +155,9 @@
               @change = "onLayerOpacity"
               v-model = "layer.opacity"
               min    = "0"
-              max    = "100"
-              step   = "1"
-              list   = "opacity-markers"
+              :max   = "isExternalVectorLayer(layer) ? 1 : 100"
+              :step  = "isExternalVectorLayer(layer) ? 0.01 : 1"
+              :list  = "isExternalVectorLayer(layer) ? 'external-vector-opacity-markers' : 'opacity-markers'"
             >
             <datalist id ="opacity-markers" style ="display: flex; justify-content: space-between;">
               <option value = "0">0</option>
@@ -165,6 +165,13 @@
               <option value = "50">0.50</option>
               <option value = "75">0.75</option>
               <option value = "100">1</option>
+            </datalist>
+            <datalist v-if = "isExternalVectorLayer(layer)" id = "external-vector-opacity-markers">
+              <option>0</option>
+              <option>0.25</option>
+              <option>0.5</option>
+              <option>0.75</option>
+              <option>1</option>
             </datalist>
           </li>
         </ul>
@@ -355,7 +362,6 @@
   import { copyUrl }             from 'utils/copyUrl';
   import { normalizeEpsg }       from 'utils/normalizeEpsg';
   import { gettext as _ }        from 'g3w-i18n';
-  import { GEOMETRY_FIELDS }     from 'g3w-constants';
   
   import Table                   from 'components/Table.vue';
 
@@ -756,7 +762,7 @@
         const features = GUI.getLayerByName(layer.name).getSource().getFeatures();
         //get feature properties excluding geometry and undefined keys
         const geometryFields = layer.geolayer
-          ? new Set([...GEOMETRY_FIELDS, ...features.map(f => f.getGeometryName()).filter(Boolean)])
+          ? new Set(features.map(f => f.getGeometryName()).filter(Boolean))
           : new Set();
         const props = f => Object.fromEntries(
           Object.entries(f.getProperties()).filter(([key]) => 'undefined' !== key && !geometryFields.has(key))
@@ -982,7 +988,7 @@
        * @since 3.8.3
        */
       canShowOpacityPicker(layer) {
-        return layer.geolayer && !layer.external && layer.visible;
+        return layer.geolayer && layer.visible;
       },
 
       /**
@@ -993,7 +999,7 @@
        * @since 3.11.0
        */
       onLayerOpacity() {
-        if (this.isExternalImageLayer(this.layer)) {
+        if (this.isExternalImageLayer(this.layer) || this.isExternalVectorLayer(this.layer)) {
            GUI.getLayerById(this.layer.id)?.setOpacity(Number(this.layer.opacity));
         } else {
           getCatalogLayerById(this.layer.id)?.change?.();

@@ -4949,7 +4949,7 @@ export default new (class GUI extends Emitter {
     externalLayer.getGeometryType     = externalLayer.getGeometryType     || (() => externalLayer.geometryType);
     externalLayer.isSelected          = externalLayer.isSelected          || (() => externalLayer.selected);
     externalLayer.setSelected         = externalLayer.setSelected         || (s => externalLayer.selected = s);
-    externalLayer.isQueryable         = externalLayer.isQueryable         || (() => !!vectorLayer);
+    externalLayer.isQueryable         = externalLayer.isQueryable         || (() => !!vectorLayer && geolayer);
     externalLayer.isVisible           = externalLayer.isVisible           || (() => {
       if (vectorLayer) {
         externalLayer.visible = vectorLayer.getVisible();
@@ -4973,22 +4973,26 @@ export default new (class GUI extends Emitter {
 
     if (vectorLayer && false !== options.persistent) {
       // defer heavy GeoJSON serialization (large files) after UI updates
-      (window.requestIdleCallback || setTimeout)(() => idb.getItem('externalLayers').then(externalLayers => {
-        idb.setItem('externalLayers', {
-          ...(externalLayers || {}),
-          [vectorLayer.get('name')]: {
-            features: new ol.format.GeoJSON().writeFeatures(vectorLayer.getSource().getFeatures()),
-            options
-          }
+      (window.requestIdleCallback || setTimeout)(() => {
+        if (!this.#layers.external.includes(layer)) return;
+        idb.getItem('externalLayers').then(externalLayers => {
+          if (!this.#layers.external.includes(layer)) return;
+          return idb.setItem('externalLayers', {
+            ...(externalLayers || {}),
+            [vectorLayer.get('name')]: {
+              features: new ol.format.GeoJSON().writeFeatures(vectorLayer.getSource().getFeatures()),
+              options
+            }
+          });
         });
-      }));
+      });
     }
 
     this.getService('catalog').addExternalLayer({ layer: externalLayer, type });
 
     // invoke `onAddExternalLayer` on each map control + add vector layer "queryresults" 
     if ('vector' === type) {
-      this.registerVectorLayer(layer);
+      if (geolayer) this.registerVectorLayer(layer);
       this.#events.unwatches[externalLayer.name] = [];
       this.#controls.forEach(({ control }) => control?.onAddExternalLayer?.({ layer: externalLayer, unWatches: this.#events.unwatches[externalLayer.name] }));
     }

@@ -1240,6 +1240,7 @@ i.triangle                             { border-color: currentColor transparent 
 .drop-area-panel i            { font-size: 42px; }
 .drop-area-panel strong       { font-size: 1.25em; }
 .drop-area-filename           { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+.drop-area-formats            { max-width: 100%; overflow-wrap: anywhere; opacity: .95; font-size: 1em; }
 @keyframes drop-area-pulse     { from { transform: scale(1); } to { transform: scale(1.025); } }
 
 @media (max-width: 767px) {

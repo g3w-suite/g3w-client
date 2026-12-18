@@ -683,7 +683,7 @@ async function uploadLayer(page, name, data) {
     name, mimeType: 'application/octet-stream',
     buffer: Buffer.isBuffer(data) ? data : Buffer.from(data),
   });
-  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.olLayer !== null);
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.ol_layer !== null);
 }
 
 async function submitLayer(page, name) {
@@ -692,8 +692,31 @@ async function submitLayer(page, name) {
 }
 
 Then('the map drop area opens the file dialog for a dropped CSV', async function () {
-  // Debug target: this scenario exercises the real map drop event and modal file parser.
   const page = this.corePage;
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => !document.querySelector('#map .drop-area').hidden);
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const child = target.querySelector('.drop-area-panel');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    child.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: data }));
+    child.dispatchEvent(new DragEvent('dragleave', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => !document.querySelector('#map .drop-area').hidden);
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('dragleave', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => document.querySelector('#map .drop-area').hidden);
+
   await page.evaluate(() => {
     const target = document.querySelector('#map');
     const data = new DataTransfer();
@@ -810,6 +833,32 @@ Then('the production add-layer dialog imports valid CSV rows and reports invalid
   ]);
 });
 
+Then('the production add-layer dialog preserves duplicate CSV headers and allows clearing WKT', async function () {
+  const page = this.corePage;
+  const name = 'duplicate-headers.csv';
+  await openLayerDialog(page, 'file');
+  await uploadLayer(page, name, 'id,id,WKT,x,y\nfirst,second,POINT (10 20),10,20');
+  const wkt = page.locator('#g3w-select-wkt-field');
+  assert.equal(await wkt.inputValue(), 'WKT');
+  await wkt.selectOption({ label: '---' });
+  assert.equal(await wkt.count(), 1);
+  assert.equal(await page.locator('#g3w-select-x-field').inputValue(), 'x');
+  await submitLayer(page, name);
+  const result = await page.evaluate(name => {
+    const feature = g3w.app.getLayerByName(name).getSource().getFeatures()[0];
+    return {
+      first: feature.get('id'),
+      second: feature.get('id_2'),
+      coordinates: feature.getGeometry().getCoordinates(),
+    };
+  }, name);
+  assert.deepEqual(result, {
+    first: 'first',
+    second: 'second',
+    coordinates: [10, 20],
+  });
+});
+
 Then('the production add-layer dialog imports a geometryless CSV as an alphanumeric table', async function () {
   const page = this.corePage;
   const name = 'Sommarioni_Forgaria.csv';
@@ -822,7 +871,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
   await openLayerDialog(page, 'file');
   await uploadLayer(page, name, csv);
   assert.equal(await page.locator('#g3w-select-separator').inputValue(), ';');
-  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.olLayer !== null);
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.ol_layer !== null);
   assert.equal(await page.locator('#projection-layer').count(), 0);
   await submitLayer(page, name);
   const result = await page.evaluate(name => {
@@ -831,6 +880,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
     return {
       geolayer: catalogLayer?.geolayer,
       geometryType: catalogLayer?.geometryType,
+      queryable: catalogLayer?.isQueryable?.(),
       features: layer.getSource().getFeatures().map(feature => ({
         geometry: feature.getGeometry(),
         properties: feature.getProperties(),
@@ -840,6 +890,7 @@ Then('the production add-layer dialog imports a geometryless CSV as an alphanume
   assert.equal(typeof result.geolayer, 'boolean');
   assert.equal(result.geolayer, false);
   assert.equal(result.geometryType, 'NoGeometry');
+  assert.equal(result.queryable, false);
   assert.equal(result.features.length, 3);
   assert.ok(result.features.every(feature => feature.geometry === undefined));
   assert.deepEqual(Object.keys(result.features[0].properties), [

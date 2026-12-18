@@ -353,7 +353,7 @@
               {{ $t('Fields found:') }} <b>{{ fields.length }}</b>
             </p>
 
-            <div v-if = "csv_wkt" key = "csv-wkt" class = "csv-geometry">
+            <div v-if = "fields.some(f => 'wkt' === f.toLowerCase())" key = "csv-wkt" class = "csv-geometry">
               <label for = "g3w-select-wkt-field">WKT</label>
               <select id = "g3w-select-wkt-field" class = "form-control" v-model = "csv_wkt" @change = "parseFile">
                 <option :value = "null">---</option>
@@ -361,7 +361,7 @@
               </select>
             </div>
 
-            <div v-else-if = "fields.length > 1" key = "csv-xy" class = "csv-geometry">
+            <div v-if = "!csv_wkt && fields.length > 1" key = "csv-xy" class = "csv-geometry">
               <div class = "csv-geometry-fields">
                 <div>
                   <label for = "g3w-select-x-field">{{ $t('X field') }}</label>
@@ -1014,12 +1014,20 @@ export default {
           const X      = ['x', 'lng', 'longitude', 'longitudine'];
           const Y      = ['y', 'lat', 'latitude', 'latitudine'];
           // unnamed header columns get a positional name
-          this.fields  = data.shift().map((f, i) => `${f ?? ''}`.trim() || `field_${i + 1}`);
+          const fieldNames = new Set();
+          this.fields = data.shift().map((f, i) => {
+            const base = `${f ?? ''}`.trim() || `field_${i + 1}`;
+            let name = base;
+            let suffix = 2;
+            while (fieldNames.has(name)) name = `${base}_${suffix++}`;
+            fieldNames.add(name);
+            return name;
+          });
 
           if (e?.target === input || 'g3w-select-separator' === e?.target?.id) {
             this.csv_wkt = this.fields.find(f => 'wkt' === f.toLowerCase()) ?? null;
-            this.csv_x   = this.csv_wkt ? null : (this.fields.find(f => X.includes(f.toLowerCase())) ?? null);
-            this.csv_y   = this.csv_wkt ? null : (this.fields.find(f => Y.includes(f.toLowerCase())) ?? null);
+            this.csv_x   = this.fields.find(f => X.includes(f.toLowerCase())) ?? null;
+            this.csv_y   = this.fields.find(f => Y.includes(f.toLowerCase())) ?? null;
           }
 
           const wkt = this.fields.indexOf(this.csv_wkt);

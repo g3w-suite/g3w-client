@@ -577,13 +577,14 @@
     <!-- MAIN (content) -->
     <div v-if = "state.content.loading && 0 === state.contentsdata.length" class = "bar-loader" style = "border: 0; position: absolute; z-index: 1;"></div>
     
-    <div id = "map" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDrop" @dragleave.prevent = "onDrop" @dragover.prevent>
+    <div id = "map" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDragEnter" @dragleave.prevent = "onDragLeave" @dragover.prevent>
 
-      <div class = "drop-area" hidden>
+      <div class = "drop-area" :hidden = "!dropAreaVisible">
         <div class="drop-area-panel" role="status" aria-live="polite">
           <i aria-hidden="true" class="fas fa-cloud-upload-alt"></i>
-          <strong>{{ $t('Drop file to add it') }}</strong>
-          <small class="drop-area-filename"></small>
+          <strong>{{ $t('Add your file here') }}</strong>
+          <small v-if = "dropFileName" class = "drop-area-filename">{{ dropFileName }}</small>
+          <small v-else class = "drop-area-formats">{{ dropSupportedFormats }}</small>
         </div>
       </div>
 
@@ -876,6 +877,9 @@ export default {
         checked:   false,
         collapsed: false,
       },
+      dropAreaVisible: false,
+      dropDepth:       0,
+      dropFileName:    '',
       // user themes
       active_theme:             ApplicationState.map_theme,
       theme_selector_collapsed: 'collapsed' === ApplicationState.project.state.toc_themes_init_status,
@@ -895,6 +899,10 @@ export default {
   },
 
   computed: {
+
+    dropSupportedFormats() {
+      return [...SUPPORTED_EXTERNAL_EXTENSIONS].map(extension => `.${extension}`).join(' · ');
+    },
 
     languages() {
       const languages = (Array.isArray(this.initConfig.i18n) && this.initConfig.i18n || []).sort((a, b) => a[0].localeCompare(b[0]));
@@ -1310,18 +1318,29 @@ export default {
      * 
      * @since 4.1.0
      */
+    onDragEnter(e) {
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      this.dropDepth += 1;
+      this.dropAreaVisible = true;
+      const file = e.dataTransfer.files?.[0] || Array.from(e.dataTransfer.items || []).find(item => 'file' === item.kind)?.getAsFile();
+      if (file?.name) this.dropFileName = file.name;
+    },
+
+    onDragLeave(e) {
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      this.dropDepth = Math.max(0, this.dropDepth - 1);
+      if (!this.dropDepth) {
+        this.dropAreaVisible = false;
+        this.dropFileName = '';
+      }
+    },
+
     onDrop(e) {
-      const dropArea = document.querySelector('.drop-area');
+      this.dropDepth       = 0;
+      this.dropAreaVisible = false;
+      this.dropFileName    = '';
       const file = e.dataTransfer?.files?.[0];
-      // Unsupported files are intentionally ignored instead of opening an empty/error modal.
-      const supported = !file || SUPPORTED_EXTERNAL_EXTENSIONS.has(file.name.split('.').at(-1).toLowerCase());
-      dropArea.toggleAttribute('hidden', 'dragenter' !== e.type || !supported);
-      if (file) {
-        dropArea.querySelector('.drop-area-filename').textContent = file.name;
-      }
-      if (e.dataTransfer.files && 'drop' === e.type) {
-        this.openDroppedFile(e.dataTransfer.files[0]);
-      }
+      if (file) this.openDroppedFile(file);
     },
 
     async openDroppedFile(file) {
