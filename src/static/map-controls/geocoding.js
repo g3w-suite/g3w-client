@@ -103,7 +103,7 @@ class GeocodingControl extends ol.control.Control {
           <div class = "ol-geocoder">
             <form>
               <input  type = "search" autocomplete = "off" style = "font-weight: bold;" placeholder = "${_('Search')}" />
-              <button type = "reset"                         data-i18n-title = "Reset search"    data-placement = "bottom"                                 hidden></button>
+              <button type = "reset"                         data-i18n-title = "Reset search"    data-placement = "bottom"                                 hidden><i class = "fas fa-times" aria-hidden = "true"></i></button>
               <button type = "submit" value="search"         data-i18n-title = "Submit search"   data-placement = "bottom" class = "btn fas fa-search"></button>
               <button type = "submit" value="trash"          data-i18n-title = "Clear selection" data-placement = "bottom" class = "btn fas fa-trash"     hidden style = "color:red;"></button>
               <button type = "submit" value="toggle-layer"   data-i18n-title = "Toggle layer"    data-placement = "bottom" class = "btn far fa-eye-slash" hidden></button>
@@ -322,7 +322,9 @@ class GeocodingControl extends ol.control.Control {
 
     // request is for a place (Address, Place, etc..)
     if (!coordinates) {
-      this.element.querySelector('button[type="reset"]').classList.add("gcd-spin");
+      const searchButton = this.element.querySelector('button[value="search"]');
+      searchButton.classList.add("gcd-loading");
+      searchButton.setAttribute('aria-busy', 'true');
 
       // clear previous result
       const RESULTS = this.RESULTS.filter(item => update_on_move && item.__selected).map(item => Object.assign(item, { ___update_on_move: true }));
@@ -445,7 +447,8 @@ class GeocodingControl extends ol.control.Control {
 
       this.RESULTS = RESULTS;
 
-      this.element.querySelector('button[type="reset"]').classList.remove("gcd-spin");
+      searchButton.classList.remove("gcd-loading");
+      searchButton.removeAttribute('aria-busy');
 
       this.element.querySelector('ul').showPopover();
     }
@@ -623,8 +626,9 @@ document.head.insertAdjacentHTML(
   .ol-geocoder .btn                                                    { border-radius: 0 !important; color: #FFF; border-left: 1px solid rgb(255 255 255 / 30%); }
   .ol-geocoder button[value="search"]                                 { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; align-self: center; padding: 0; border-radius: 0 11px 11px 0 !important; font-size: 20px; }
   .ol-geocoder input[type="search"]                                    { border: 0; width: 100%; height: 100%;  text-indent: 6px; }
-  .ol-geocoder button[type="reset"]::after                             { content: "\\d7"; display: inline-block; font-weight: bold; font-size: 2em; cursor: pointer; color: var(--skin-color); }
-  .ol-geocoder button[type="reset"]:not([hidden])                      { width: 2.5em; height: 100%; line-height: 100%; border: none; background-color: transparent; display: inline-block; vertical-align: middle; outline: 0; cursor: pointer; }
+  .ol-geocoder button[type="reset"]:not([hidden])                      { flex: 0 0 34px; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 5px; padding: 0; border: 1px solid #d6dfe1; border-radius: 50%; background: #f4f7f7; color: #46585e; font-size: 14px; line-height: 1; cursor: pointer; }
+  .ol-geocoder button[type="reset"]:hover                              { border-color: #aebdc2; background: #e8eff0; color: #263238; }
+  .ol-geocoder button[type="reset"]:focus-visible                      { outline: 2px solid var(--skin-focus); outline-offset: 2px; }
   .ol-geocoder input[type="search"]:focus                              { outline: none; }
   .ol-geocoder input[type="search"]                                    { border: 0; width: 100%; height: 100%; padding: 5px 5px 5px 5px; text-indent: 6px; background-color: transparent; font-family: inherit; font-size: 1em; }
   .ol-geocoder input[type="search"]::-webkit-search-cancel-button      { display: none; }
@@ -637,7 +641,7 @@ document.head.insertAdjacentHTML(
   .ol-geocoder .gcd-type                                               { color: #607279; font-size: .82em; font-weight: 600; }
   .ol-geocoder .gcd-name                                               { color: #263238; font-size: 1em; font-weight: 600; line-height: 1.35; }
   .ol-geocoder .gcd-provider-icon                                      { flex: 0 0 auto; color: var(--skin-color) !important; }
-  .ol-geocoder .gcd-spin                                               { animation: ol-geocoder-spin .7s linear infinite; }
+  .ol-geocoder .gcd-loading::before                                     { display: block; width: 18px; height: 18px; margin: auto; border: 2px solid rgb(255 255 255 / 40%); border-top-color: #fff; border-radius: 50%; animation: ol-geocoder-spin .7s linear infinite; content: ""; }
   .ol-geocoder .gcd-hidden                                             { display: none !important; }
   .ol-geocoder li.skin-background-color                                { position: sticky; top: 0; padding: 11px 14px; color: #fff; background: #263238; border: 0; border-radius: 11px 11px 0 0; }
   .ol-geocoder li.skin-background-color > b                            { padding: 0 !important; color: inherit !important; }
