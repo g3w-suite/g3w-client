@@ -930,6 +930,40 @@
     overflow: auto;
   }
 
+  #metadata_layers [id^="layer_general_"] table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  #metadata_layers [id^="layer_general_"] td {
+    float: none;
+    padding: 10px 8px;
+    border-bottom: 1px solid #e8eceb;
+    line-height: 1.5;
+    vertical-align: top;
+  }
+
+  #metadata_layers [id^="layer_general_"] td.label {
+    display: table-cell;
+    width: 18%;
+    border-radius: 0;
+    color: #000;
+    font-size: 1.2rem;
+    line-height: inherit;
+    text-align: left;
+    white-space: normal;
+  }
+
+  #metadata_layers [id^="layer_general_"] td.value {
+    width: 82%;
+    color: #000;
+    font-size: 1.4rem;
+    overflow-wrap: anywhere;
+  }
+
+  #metadata_layers [id^="layer_general_"] td.value a { color: #000; }
+
   .spatial-tab, .legend-tab, .attributes-tab {
     font-weight: bold;
   }
