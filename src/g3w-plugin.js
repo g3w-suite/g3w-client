@@ -9,7 +9,6 @@ import ApplicationState from 'g3w-state';
 import GUI              from 'g3w-app';
 import Observable,
  { unByKey }            from 'ol/Observable';
-import { toRawType }    from 'utils/toRawType';
 import { gettext as _ } from 'g3w-i18n';
 
 const { promise, resolve, reject } = Promise.withResolvers();
