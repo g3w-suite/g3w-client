@@ -1123,7 +1123,7 @@ export default {
     },
 
     showmainpanel() {
-      return ApplicationState.sidebar.components.length > 0 && !this.panels.length;
+      return !this.panels.length;
     },
 
     version() {
@@ -1445,6 +1445,9 @@ export default {
       if (ApplicationState.sidebar.disabled || (this.panels.length && this.activeSidebarId !== id) || component?.disabled) {
         return;
       }
+      if (this.panels.length && !GUI.isSidebarVisible()) {
+        return GUI.showSidebar();
+      }
 
       // Commands and modals do not replace the selected sidebar content.
       switch (id) {
@@ -1494,28 +1497,6 @@ export default {
         component.click({ open: true });
       } else if ('legend' === id) {
         this.showLegendPanel();
-      }
-      const mini      = document.body.classList.contains('sidebar-mini');
-      const collapsed = document.body.classList.contains('sidebar-collapse');
-
-      const li        = e.target.closest('.sidebar-item');
-      // Reveal the existing panel without triggering the owning plugin again (e.g. editing).
-      if (collapsed && this.panels.length && li.classList.contains('panel-active')) {
-        GUI.showSidebar();
-        return;
-      }
-
-      // open sidebar only in case of mini/collapsed sidebar and has a component that has a li id collapsible
-      if (mini && collapsed && component?.collapsible) {
-        GUI.showSidebar();
-      }
-
-      const open      = component?.getOpen();
-      const menu      = li.querySelector('.treeview-menu');
-
-      // skip toggling element
-      if (!component || (open && collapsed) || (menu && menu.contains(e.target))) {
-        return;
       }
     },
 

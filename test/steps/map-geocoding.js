@@ -105,7 +105,7 @@ async function search(world, query) {
   await world.corePage.locator('.ol-geocoder input[type="search"]').fill(query);
   await world.corePage.locator('.ol-geocoder button[value="search"]').click();
   await world.corePage.waitForFunction(() => geocoding.element.querySelector('ul').matches(':popover-open')
-    && !geocoding.element.querySelector('button[type="reset"]').classList.contains('gcd-spin'));
+    && !geocoding.element.querySelector('button[value="search"]').hasAttribute('aria-busy'));
 }
 
 Then('geocoding searches use the registered {string} project projection', async function (crs) {

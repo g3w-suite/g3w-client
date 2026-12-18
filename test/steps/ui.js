@@ -122,15 +122,22 @@ const componentBehaviors = {
     const events = [];
     class Panel {
       constructor(options) { this.options = options; }
+      async mount(host) { events.push(host); return this; }
     }
     const search = await component('Search.vue', {
       'g3w-panel': Panel,
-      'g3w-app': { closeContent: () => events.push('content'), closeSideBar: () => events.push('sidebar') },
       'g3w-i18n': { gettext: value => value }
     });
-    const panel = search.methods.showQueryBuilderPanel.call({});
-    return [{ title: panel.options.title, show: panel.options.show, events }, {
-      title: 'Advanced search', show: true, events: ['content', 'sidebar']
+    const context = {
+      activePanel: { async unmount() { events.push('unmount'); } },
+      $refs: { panelHost: 'host' },
+      $nextTick: async () => {},
+      backToSearches: search.methods.backToSearches,
+      openPanel: search.methods.openPanel,
+    };
+    const panel = await search.methods.showQueryBuilderPanel.call(context);
+    return [{ title: panel.options.title, active: context.activePanel === panel, events }, {
+      title: 'Advanced search', active: true, events: ['unmount', 'host']
     }];
   },
   'search-operator-label': async () => {

@@ -11,8 +11,6 @@ import Observable,
  { unByKey }            from 'ol/Observable';
 import { gettext as _ } from 'g3w-i18n';
 
-const { promise, resolve, reject } = Promise.withResolvers();
-
 /**
  * ORIGINAL SOURCE: src/app/core/plugin/plugin.js@v3.10.2
  */
@@ -51,7 +49,7 @@ export class Plugin extends Emitter {
 
     // Every plugin waits for the GUI; subclass initialization is optional.
     // The promise callback runs after the subclass constructor and fields are initialized.
-    GUI.isReady()
+    this._initialization = GUI.isReady()
     .then(async () => {
       if (!this.registerPlugin(this.config?.gid)) {
         throw new Error(`[G3W-CLIENT] plugin "${this.name}" is not available on this project`);
@@ -59,13 +57,12 @@ export class Plugin extends Emitter {
       //In case of init function call it
       await this.init?.();
       this.setReady(true);
-      // Resolve await with the instance without recursively assimilating its then().
-      resolve(true)
+      return true;
     })
     .catch(e => {
       console.error(`[G3W-CLIENT] plugin "${this.name}" initialization failed`, e);
       this.setReady(false);
-      reject(e);
+      throw e;
     });
   }
 
@@ -74,7 +71,7 @@ export class Plugin extends Emitter {
    * @returns { Promise } whether the plugin is ready
    */
   isReady() {
-    return promise;
+    return this._initialization;
   }
 
   /**

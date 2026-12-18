@@ -150,24 +150,24 @@ Then('a compatible plugin registers and announces readiness', async function () 
     g3w.state.project.getGid = () => 'qdjango:1';
     g3w.state.layout.app = { rightpanel: { width: 40, height: 60 } };
     g3w.state.plugins.push('bdd-plugin');
+    const originalReady = g3w.app.isReady;
+    g3w.app.isReady = async () => true;
     const plugin = new g3w.Plugin({ name: 'bdd-plugin', config: { gid: 'qdjango:1' } });
     try {
-      const compatible = plugin.registerPlugin('qdjango:1');
-      const ready = plugin.isReady();
-      plugin.setReady(true);
-      const resolved = await ready;
+      const resolved = await plugin.isReady();
       await new Promise(resolve => setTimeout(resolve, 10));
       return {
-        compatible, resolved,
+        resolved,
         registered: g3w.app.getPlugin('bdd-plugin') === plugin,
         loading: g3w.state.plugins.includes('bdd-plugin'),
         width: g3w.state.layout['bdd-plugin'].rightpanel.width,
       };
     } finally {
       clearTimeout(plugin._timeout);
+      g3w.app.isReady = originalReady;
     }
   });
-  assert.deepEqual(result, { compatible: true, resolved: true, registered: true, loading: false, width: 40 });
+  assert.deepEqual(result, { resolved: true, registered: true, loading: false, width: 40 });
 });
 
 Then('a layer selection tracks included and excluded feature IDs', async function () {
@@ -506,7 +506,7 @@ Then('sidebar panels restore their predecessor and release their services', asyn
   assert.deepEqual(result, {
     metadata: ['first', 'First panel', 'function'], stacked: ['Second panel', 'none'],
     restored: ['First panel', 'block'], cleared: ['second', 'first'],
-    events: ['show', 'close'], released: true, sidebarOpen: true,
+    events: ['show', 'close'], released: true, sidebarOpen: false,
   });
 });
 
@@ -517,16 +517,31 @@ Then('plugin services exchange events configuration translations and dependency 
     g3w.state.project.getGid = () => 'qdjango:1';
     g3w.state.layout.app = { rightpanel: { width: 40, height: 60 } };
     initConfig.plugins.dependency = {};
+    const originalReady = g3w.app.isReady;
+    const dependencyReady = Promise.withResolvers();
+    const pluginReady = Promise.withResolvers();
+    const readiness = [dependencyReady.promise, pluginReady.promise];
+    g3w.app.isReady = () => readiness.shift();
     const service = new g3wsdk.core.plugin.PluginService();
-    const dependency = new g3w.Plugin({ name: 'dependency', config: {}, api: { version: 7 } });
+    const dependency = new g3w.Plugin({ name: 'dependency', config: { gid: 'qdjango:1' }, api: { version: 7 } });
     const plugin = new g3w.Plugin({
       name: 'extension', config: { gid: 'qdjango:1' }, service,
       fontClasses: [{ name: 'extension-icon', className: 'fas fa-map' }],
       i18n: { en: { title: 'Extension' } },
     });
     try {
-      g3w.app.registerPlugin(dependency);
-      dependency.setReady(true);
+      if (dependency.isReady() === plugin.isReady()) {
+        throw new Error('Plugins must have independent readiness promises');
+      }
+      let pluginInitialized = false;
+      plugin.isReady().then(() => { pluginInitialized = true; });
+      dependencyReady.resolve();
+      await dependency.isReady();
+      if (pluginInitialized) {
+        throw new Error('A dependency becoming ready must not resolve another plugin');
+      }
+      pluginReady.resolve();
+      await plugin.isReady();
       plugin.addDependency('dependency');
       const dependencies = await plugin.getDependencyPluginsObject();
       plugin.registerLocale('en', { shared: { label: 'Shared label' } });
@@ -565,6 +580,7 @@ Then('plugin services exchange events configuration translations and dependency 
       service.vm.$destroy();
       clearTimeout(plugin._timeout);
       clearTimeout(dependency._timeout);
+      g3w.app.isReady = originalReady;
     }
   });
   assert.deepEqual(result, {

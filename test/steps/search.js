@@ -330,14 +330,14 @@ Then('mobile search dates and focus use the configured display and storage forma
     await coreTestExports.waitFor(() => searchEffects.results.length === 1, 2000);
     return {
       stored, displayed, cleared: searchService.state.forminputs[0].value,
-      scroll: sidebar.scrollTop, top, hidden: searchEffects.hidden,
+      scroll: sidebar.scrollTop, top, maxScroll: sidebar.scrollHeight - sidebar.clientHeight, hidden: searchEffects.hidden,
     };
   });
   assert.equal(result.stored, '2024-03-27');
   assert.equal(result.displayed, '27/03/2024');
   assert.equal(result.cleared, null);
   assert.ok(result.top > 0);
-  assert.equal(result.scroll, result.top);
+  assert.equal(result.scroll, Math.min(result.top, result.maxScroll));
   assert.equal(result.hidden, 1);
 });
 
