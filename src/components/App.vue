@@ -324,7 +324,7 @@
             :data-i18n-title="ApplicationState.sidebar.tooltip_close || 'close'"
             :disabled="disabled || false === ApplicationState.sidebar.btn_close"
             @click="closeSidebar"
-          ><i class="fas fa-times" aria-hidden="true"></i></button>
+          ><i class="far fa-caret-square-left" aria-hidden="true"></i></button>
         </div>
 
         <div
@@ -750,7 +750,7 @@
         <h2 id = "map-themes-title">{{ $t('THEME') }}</h2>
         <button
           type = "button"
-          class = "map-theme-action"
+          class = "dialog-close-button"
           :aria-label = "$t('close')"
           :data-i18n-title = "'close'"
           @click = "$refs.mapThemesDialog.close()"
@@ -849,7 +849,7 @@
         <h2 id = "bookmarks-title">{{ $t('Bookmarks') }}</h2>
         <button
           type = "button"
-          class = "map-theme-action"
+          class = "dialog-close-button"
           :aria-label = "$t('close')"
           :data-i18n-title = "'close'"
           @click = "$refs.bookmarksDialog.close()"
@@ -870,7 +870,7 @@
         <h2 id = "search-title">{{ $t(ApplicationState.project.state.search_title || 'search') }}</h2>
         <button
           type = "button"
-          class = "map-theme-action"
+          class = "dialog-close-button"
           :aria-label = "$t('close')"
           :data-i18n-title = "'close'"
           @click = "$refs.searchDialog.close()"
@@ -886,9 +886,8 @@
           type        = "button"
           :aria-label = "$t('close')"
           @click.stop = "theme_dialog_open = false"
-          class       = "fas fa-times"
-          style       = "border: medium;line-height: 1;font-weight: 700;font-size: 15px;background: none;width: 40px;height: 40px;"
-        ></button>
+          class       = "dialog-close-button"
+        ><i class = "fas fa-times" aria-hidden = "true"></i></button>
       </div>
       <form @submit.prevent = "saveTheme">
         <label for = "add-theme">{{ $t('Name of new map theme') }} *</label>
@@ -1429,11 +1428,15 @@ export default {
     },
 
     onBookmarksDialogClose() {
-      ApplicationState.sidebar.components.find(item => item.id === 'spatialbookmarks')?.setOpen(false);
+      const component = ApplicationState.sidebar.components.find(item => item.id === 'spatialbookmarks');
+      component?.getInternalComponent()?.clearPreview?.();
+      component?.setOpen(false);
     },
 
     onSearchDialogClose() {
-      ApplicationState.sidebar.components.find(item => item.id === 'search')?.setOpen(false);
+      const component = ApplicationState.sidebar.components.find(item => item.id === 'search');
+      component?.getInternalComponent()?.backToSearches?.();
+      component?.setOpen(false);
     },
 
     /** Open a control's command, modal or sidebar content without bypassing panel locks. */
@@ -1452,12 +1455,12 @@ export default {
         case 'search':
           this.$refs.searchContent.appendChild(component.getInternalComponent().$el);
           GUI.hideSidebar();
-          GUI.showToolDialog(this.$refs.searchDialog);
+          GUI.showToolDialog(this.$refs.searchDialog, { draggable: true });
           return component.setOpen(true);
         case 'spatialbookmarks':
           // Reuse the mounted component: its bookmark data and listeners stay intact.
           this.$refs.bookmarksContent.appendChild(component.getInternalComponent().$el);
-          GUI.showToolDialog(this.$refs.bookmarksDialog);
+          GUI.showToolDialog(this.$refs.bookmarksDialog, { draggable: true });
           return component.setOpen(true);
       }
 

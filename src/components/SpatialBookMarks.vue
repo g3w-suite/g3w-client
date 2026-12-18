@@ -31,6 +31,10 @@
           <ul style = "margin-left: 10px;">
             <li v-for = "node in bookmark.nodes"
               @click.stop         = "gotoSpatialBookmark(node)"
+              @mouseenter          = "previewBookmark(node)"
+              @mouseleave          = "clearPreview"
+              @focus.self          = "previewBookmark(node)"
+              @blur.self           = "clearPreview"
               @keydown.enter.self.stop = "gotoSpatialBookmark(node)"
               @keydown.space.self.prevent.stop = "gotoSpatialBookmark(node)"
               class               = "spatial-bookmark"
@@ -56,6 +60,10 @@
       </li>
       <li v-else
         @click.stop         = "gotoSpatialBookmark(bookmark)"
+        @mouseenter          = "previewBookmark(bookmark)"
+        @mouseleave          = "clearPreview"
+        @focus.self          = "previewBookmark(bookmark)"
+        @blur.self           = "clearPreview"
         @keydown.enter.self.stop = "gotoSpatialBookmark(bookmark)"
         @keydown.space.self.prevent.stop = "gotoSpatialBookmark(bookmark)"
         class               = "spatial-bookmark"
@@ -101,9 +109,8 @@
             title       = "close"
             :aria-label = "$t('close')"
             @click.stop = "showaddform = false"
-            class       = "fas fa-times"
-            style       = "border: medium;line-height: 1;font-weight: 700;font-size: 15px;background: none;width: 40px;height: 40px;"
-          ></button>
+            class       = "dialog-close-button"
+          ><i class = "fas fa-times" aria-hidden = "true"></i></button>
         </div>
         <form @submit.prevent = "addBookMark">
           <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
@@ -117,6 +124,10 @@
     <li
       v-for               = "bookmark in user_bookmarks"
       @click.stop         = "gotoSpatialBookmark(bookmark)"
+      @mouseenter          = "previewBookmark(bookmark)"
+      @mouseleave          = "clearPreview"
+      @focus.self          = "previewBookmark(bookmark)"
+      @blur.self           = "clearPreview"
       @keydown.enter.self.stop = "gotoSpatialBookmark(bookmark)"
       @keydown.space.self.prevent.stop = "gotoSpatialBookmark(bookmark)"
       class               = "spatial-bookmark"
@@ -194,6 +205,8 @@
         user_bookmarks: SAVED_BOOKMARKS[gid],
 
         addbookmarkinput: null,
+
+        previewToken: 0,
       }
     },
 
@@ -262,19 +275,36 @@
         this.showaddform      = true;
       },
 
+      async getBookmarkExtent({ extent, crs }) {
+        if (normalizeEpsg(crs) === GUI.getEpsg()) {
+          return extent;
+        }
+        const projection = await ApplicationState.projections.set(crs);
+        return ol.proj.transformExtent(extent, projection, GUI.getProjection());
+      },
+
+      async previewBookmark(bookmark) {
+        const token  = ++this.previewToken;
+        const extent = await this.getBookmarkExtent(bookmark);
+        if (token === this.previewToken) {
+          GUI.highlight(ol.geom.Polygon.fromExtent(extent), { zoom: false, duration: Infinity });
+        }
+      },
+
+      clearPreview() {
+        this.previewToken++;
+        GUI.highlight(false);
+      },
+
       async gotoSpatialBookmark({ extent, crs }) {
+        this.clearPreview();
         this.$el.closest('.bookmarks-dialog')?.close();
         // automatically hide sidebar on mobile
         if (window.innerWidth < 767) {
           GUI.hideSidebar();
         }
-        const crsCode = normalizeEpsg(crs);
-        if (crsCode !== GUI.getEpsg()) {
-          const projection = await ApplicationState.projections.set(crs);
-          extent = ol.proj.transformExtent(extent, projection, GUI.getProjection())
-        }
         // make use of `force: true` parameter to get resolution from computed `extent`
-        await GUI.zoomToExtent(extent, { force: true });
+        await GUI.zoomToExtent(await this.getBookmarkExtent({ extent, crs }), { force: true });
       },
 
       /**
@@ -297,7 +327,14 @@
     },
 
     created() {
-      this.$on('close', () => this.showaddform = false);
+      this.$on('close', () => {
+        this.showaddform = false;
+        this.clearPreview();
+      });
+    },
+
+    beforeDestroy() {
+      this.clearPreview();
     },
 
   };
@@ -320,17 +357,69 @@
     list-style: none;
   }
 
+  .bookmarks-dialog #g3w-spatial-bookmarks {
+    color: #263238;
+  }
+
+  .bookmarks-dialog .content-bookmarks {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0 6px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    color: #36505a;
+    background: #edf3f4 !important;
+  }
+
+  .bookmarks-dialog .content-bookmarks:first-child {
+    margin-top: 0;
+  }
+
+  .bookmarks-dialog details {
+    margin: 0 0 6px;
+    overflow: hidden;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .bookmarks-dialog summary {
+    padding: 12px 14px !important;
+    color: #263238;
+    background: #f4f7f8;
+    cursor: pointer;
+  }
+
   .spatial-bookmark {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: 44px;
     justify-content: space-between;
-    padding: 5px !important;
+    padding: 8px 10px !important;
   }
 
-  .spatial-bookmark:hover {
-    background-color: #f0f4f5;
+  .bookmarks-dialog .spatial-bookmark {
+    margin-bottom: 6px;
+    border: 1px solid #d6e0e2;
+    border-radius: 8px;
+    color: #263238 !important;
+    background: #f4f7f8;
+  }
+
+  .spatial-bookmark:hover,
+  .spatial-bookmark:focus-visible {
+    color: #163e49 !important;
+    background-color: #e4f0f2;
+  }
+
+  .bookmarks-dialog .spatial-bookmark > .map-theme-action {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
   }
 
   .spatial-bookmark:focus-visible {

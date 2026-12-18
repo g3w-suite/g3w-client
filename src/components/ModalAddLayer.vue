@@ -12,7 +12,7 @@
   >
     <form method="dialog" style="padding: 15px;">
 
-      <button value="cancel" formnovalidate style="border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 15px 15px auto auto;width: 40px;height: 40px;">&times;</button>
+      <button value="cancel" formnovalidate class="dialog-close-button dialog-close-button-floating" :aria-label="$t('close')"><i class="fas fa-times" aria-hidden="true"></i></button>
 
       <h4
         style = "font-weight: bold"

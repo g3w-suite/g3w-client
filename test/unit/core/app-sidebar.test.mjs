@@ -142,10 +142,12 @@ test('sidebar shell compiles with named icon controls', () => {
   assert.deepEqual(result.errors, []);
   assert.match(descriptor.template.content, /:aria-label="\$t\(item.title\)"/);
   assert.match(descriptor.template.content, /'g3w-ol-toggled': item.open/);
+  assert.match(descriptor.script.content, /id: 'legend', title: 'legend', icon: 'fas fa-list-alt'/);
   const sidebar = descriptor.template.content.split('<!-- SIDEBAR MENU -->')[1].split('<ul')[0];
   assert.equal(sidebar.match(/@click="closeSidebar"/g).length, 2);
   assert.match(sidebar, /sidebar-section-actions[\s\S]*?class="far fa-caret-square-left"/);
-  assert.match(sidebar, /sidebar-panel-heading[\s\S]*?class="fas fa-times"/);
+  assert.match(sidebar, /sidebar-panel-heading[\s\S]*?class="far fa-caret-square-left"/);
+  assert.doesNotMatch(sidebar, /sidebar-panel-heading[\s\S]*?sidebar-close-button[\s\S]*?class="fas fa-times"/);
 });
 
 test('plugin loading uses a Font Awesome plug pulsing until hidden when motion is allowed', () => {
@@ -311,12 +313,18 @@ test('bookmarks opens its existing component in a modal instead of the catalog',
     getInternalComponent: () => ({ $el: node }),
   };
   env.state.sidebar.components.push(component);
+  let draggable = false;
   env.context.$refs = {
     bookmarksDialog: { showModal() { opened++; } },
     bookmarksContent: { appendChild(value) { mounted = value; } },
   };
+  env.gui.showToolDialog = (dialog, options) => {
+    draggable = options.draggable;
+    dialog.showModal();
+  };
   await env.select('spatialbookmarks');
   assert.equal(opened, 1);
+  assert.equal(draggable, true);
   assert.equal(mounted, node);
   assert.equal(env.state.sidebar.open, false);
   assert.equal(component.open, true);
@@ -341,16 +349,70 @@ test('search opens its existing component in a modal instead of the sidebar', as
     searchDialog: { showModal() { opened++; } },
     searchContent: { appendChild(value) { mounted = value; } },
   };
+  let draggable = false;
+  env.gui.showToolDialog = (dialog, options) => {
+    draggable = options.draggable;
+    dialog.showModal();
+  };
   await env.select('search');
   assert.equal(opened, 1);
+  assert.equal(draggable, true);
   assert.equal(mounted, node);
   assert.equal(env.state.sidebar.open, false);
   assert.equal(component.open, true);
   env.app.methods.onSearchDialogClose.call(env.context);
   assert.equal(component.open, false);
   const css = readFileSync(new URL('../../../src/static/app.css', import.meta.url), 'utf8');
-  assert.match(css, /\.search-dialog\[open\][^{]*\{[^}]*max-height: min\(640px, calc\(100vh - 48px\)\)/);
-  assert.match(css, /\.search-dialog #g3w-search > li\s*\{[^}]*color: #212c31/);
+  assert.match(css, /\.search-dialog\[open\][^{]*\{[^}]*height: fit-content/);
+  assert.match(css, /\.search-dialog #g3w-search li\s*\{[^}]*color: #212c31/);
+  assert.match(css, /body:has\(.search-dialog\[open\]\)\s*\{ overflow: hidden; \}/);
+  assert.match(css, /\.search-dialog\[open\][^{]*\{[^}]*width: min\(840px, calc\(100% - 24px\)\)[^}]*max-height: min\(680px, 76vh\)/);
+  assert.match(css, /\.search-dialog \.g3w-search-form label\s*\{ color: #263238; \}/);
+  assert.match(css, /button\.dialog-close-button\s*\{[^}]*width: 44px;[^}]*height: 44px/);
+  assert.match(css, /\.map-themes-header button\.dialog-close-button\s*\{[^}]*border-radius: 50%/);
+  assert.doesNotMatch(descriptor.template.content, /map-theme-action dialog-close-button/);
+});
+
+test('search dialog exposes separate empty states before advanced search', () => {
+  const source = readFileSync(new URL('../../../src/components/Search.vue', import.meta.url), 'utf8');
+  const search = parse({ source, filename: 'Search.vue' }).template.content;
+  assert.match(search, /v-if = "!state\.searches\.length" class = "search-empty"/);
+  assert.match(search, /v-if = "!state\.querybuildersearches\.length" class = "search-empty"/);
+  assert.match(search, /No project searches available/);
+  assert.match(search, /No saved searches yet/);
+  assert.ok(search.indexOf('search-advanced') > search.indexOf('No saved searches yet'));
+  assert.match(search, /v-show = "!activePanel" class = "search-list"/);
+  assert.match(search, /@click = "backToSearches"/);
+});
+
+test('search panel stays mounted inside the dialog until back is selected', async () => {
+  const source = readFileSync(new URL('../../../src/components/Search.vue', import.meta.url), 'utf8');
+  const code = transformSync(parse({ source, filename: 'Search.vue' }).script.content, { format: 'cjs' }).code;
+  const module = { exports: {} };
+  runInNewContext(code, {
+    module,
+    exports: module.exports,
+    require: name => ({ default: {} }[name] || { default: {} }),
+    Vue: { extend: () => class {} },
+  });
+  const component = module.exports.default;
+  const events = [];
+  const previous = { async unmount() { events.push('unmount-previous'); } };
+  const next = {
+    async mount(host) { events.push(['mount', host]); },
+    async unmount() { events.push('unmount-next'); },
+  };
+  const context = {
+    activePanel: previous,
+    $refs: { panelHost: {} },
+    async $nextTick() {},
+  };
+  context.backToSearches = component.methods.backToSearches.bind(context);
+  await component.methods.openPanel.call(context, next);
+  assert.equal(context.activePanel, next);
+  assert.deepEqual(events, ['unmount-previous', ['mount', context.$refs.panelHost]]);
+  await component.methods.backToSearches.call(context);
+  assert.equal(context.activePanel, null);
 });
 
 test('Print opens in the centered tool dialog and closes through the native lifecycle', async () => {
@@ -392,6 +454,7 @@ test('Print opens in the centered tool dialog and closes through the native life
   assert.match(markup, /class="map-themes-dialog" data-tool-dialog data-tool-message/);
   assert.match(markup, /data-map-interactive/);
   assert.match(markup, /class="map-themes-header"/);
+  assert.match(markup, /class="dialog-close-button"[^>]*><i class="fas fa-times"/);
   assert.doesNotMatch(markup, /popover=|<form/);
   button.click();
   assert.equal(removed, true);
@@ -402,19 +465,22 @@ test('Print opens in the centered tool dialog and closes through the native life
 
 test('dragging a centered dialog uses viewport coordinates and leaves buttons interactive', () => {
   const source = readFileSync(new URL('../../../src/g3w-app.js', import.meta.url), 'utf8');
-  const start = source.indexOf('  #makeDraggable(el, handle = el) {');
+  const start = source.indexOf('  makeDraggable(el, handle = el) {');
   const end = source.indexOf('\n  async showUserMessage', start);
   const listeners = new Map();
   let pointerDown;
   let keyDown;
-  const gui = runInNewContext(`(new class {${source.slice(start, end).replace('#makeDraggable', 'makeDraggable')}})`, {
+  const gui = runInNewContext(`(new class {${source.slice(start, end)}})`, {
     document: {
       addEventListener: (name, callback) => listeners.set(name, callback),
       removeEventListener: name => listeners.delete(name),
     },
   });
   const dialog = {
-    style: { margin: 'auto' },
+    style: {
+      margin: 'auto',
+      setProperty(name, value) { this[name] = value; },
+    },
     getBoundingClientRect: () => ({ top: 200, left: 300 }),
   };
   const header = { style: {}, addEventListener: (name, callback) => {
@@ -438,7 +504,7 @@ test('dragging a centered dialog uses viewport coordinates and leaves buttons in
 
 test('tool dialogs replace each other and close Print before opening', () => {
   const guiSource = readFileSync(new URL('../../../src/g3w-app.js', import.meta.url), 'utf8');
-  const start = guiSource.indexOf('  showToolDialog(dialog) {');
+  const start = guiSource.indexOf('  showToolDialog(dialog, { draggable = false } = {}) {');
   const end = guiSource.indexOf('\n  /**', start);
   let printOpen = true;
   const dialog = (mapInteractive = false) => ({
@@ -480,6 +546,9 @@ test('bookmark component compiles and its add form uses the exclusive dialog flo
   assert.doesNotThrow(() => transformSync(descriptor.styles[0].content, { loader: 'css' }));
   assert.match(source, /GUI.showToolDialog\(this.\$refs.add_bookmark\)/);
   assert.match(source, /for = "add-bookmark"/);
+  assert.match(source, /@mouseenter\s*=\s*"previewBookmark\(bookmark\)"/);
+  assert.match(source, /GUI.highlight\(ol.geom.Polygon.fromExtent\(extent\), \{ zoom: false, duration: Infinity \}\)/);
+  assert.match(source, /this.clearPreview\(\)/);
   assert.doesNotMatch(source, /:hidden\s*=\s*"is_mobile"/);
 });
 

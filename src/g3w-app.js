@@ -617,7 +617,7 @@ export default new (class GUI extends Emitter {
           querybuildersearches:  ApplicationState.querybuilder?.searches?.[ApplicationState.project.getId()] ?? []
         },
         title:                    ApplicationState.project.state.search_title || "search",
-        showPanel(o)              { return new (require('components/g3w-search')).SearchPanel(o, true) },
+        showPanel(o)              { return new (require('components/g3w-search')).SearchPanel(o) },
         getTitle()                { return this.title },
         async stop(d)             { return d },
         removeTool()              {},
@@ -1010,7 +1010,7 @@ export default new (class GUI extends Emitter {
   /**
    * @see https://www.w3schools.com/howto/howto_js_draggable.asp 
    */
-  #makeDraggable(el, handle = el) {
+  makeDraggable(el, handle = el) {
     let x2 = 0, y2 = 0, x1 = 0, y1 = 0;
 
     const move = (left, top) => {
@@ -1104,7 +1104,7 @@ export default new (class GUI extends Emitter {
                   <${modal ? 'h2' : 'h4'} style="font-weight: bold;">${title ? _(title): type.toUpperCase()}</${modal ? 'h2' : 'h4'}>
                   ${ subtitle ? `<h5>${_(subtitle)}</h5>` : '' }
                 </div>
-                <button type="button" value="cancel" ${modal ? 'class="map-theme-action"' : ''} aria-label="${_('close')}" style="align-self: flex-start;border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;width: 40px;height: 40px;${ closable ? '' : 'visibility:hidden;' }">&times;</button>
+                <button type="button" value="cancel" class="dialog-close-button" aria-label="${_('close')}" ${closable ? '' : 'hidden'}><i class="fas fa-times" aria-hidden="true"></i></button>
               </header>
               <div>${ textMessage ? message : _(message) }</div>
             </${modal ? 'div' : 'form'}>
@@ -1142,7 +1142,7 @@ export default new (class GUI extends Emitter {
     }
 
     if (draggable || 'tool' === type) {
-      this.#makeDraggable(dialog, modal || 'tool' === type ? dialog.querySelector('header') : dialog);
+      this.makeDraggable(dialog, modal || 'tool' === type ? dialog.querySelector('header') : dialog);
     }
 
     const close = () => modal ? dialog.close() : dialog.hidePopover();
@@ -1164,9 +1164,13 @@ export default new (class GUI extends Emitter {
   }
 
   /** Replace the current tool window; printing keeps the map interactive. */
-  showToolDialog(dialog) {
+  showToolDialog(dialog, { draggable = false } = {}) {
     this.closeToolDialogs(dialog);
     dialog.returnValue = '';
+    if (draggable && !dialog.hasAttribute('data-draggable')) {
+      this.makeDraggable(dialog, dialog.querySelector('header'));
+      dialog.setAttribute('data-draggable', '');
+    }
     if (dialog.hasAttribute('data-map-interactive')) {
       dialog.show();
     } else {
@@ -1217,7 +1221,7 @@ export default new (class GUI extends Emitter {
       innerHTML: /* html */ `
         <dialog class="${options.className || ''}">
           <form method="dialog">
-            <button value="cancel" ${(options.closeButton ?? true) ? '' : 'hidden'} style="border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 0 0 auto auto;width: 40px;height: 40px;">&times;</button>
+            <button value="cancel" class="dialog-close-button dialog-close-button-floating" aria-label="${_('close')}" ${(options.closeButton ?? true) ? '' : 'hidden'}><i class="fas fa-times" aria-hidden="true"></i></button>
             <h4 style="color: var(--skin-color); font-weight: 700;" ${options.title ? '' : 'hidden'}>${ options.title || '' }</h4>
             <menu style="display: flex;justify-content: end;gap: 5px;">
               ${
@@ -1794,7 +1798,10 @@ export default new (class GUI extends Emitter {
     const dialog = Object.assign(document.createElement('template'), {
       innerHTML: /* html */`
         <dialog id="share_modal">
-          <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31"><i class="fa fa-share-alt" style="margin-right: .5ch;"></i> ${_('Share via link')}</h4>
+          <header class="dialog-titlebar">
+            <h4 style="margin: 0;"><i class="fa fa-share-alt" style="margin-right: .5ch;"></i> ${_('Share via link')}</h4>
+            <button type="button" value="close" class="dialog-close-button" aria-label="${_('close')}"><i class="fas fa-times" aria-hidden="true"></i></button>
+          </header>
           <form method="dialog">
             <input readonly value = "${ url.toString() }" onfocus="event.target.select()" class="form-control mt-2" id="embed-link" />
             <label style="margin: 1em 0;" ${uparams.length ? '' : 'hidden' }>
@@ -1837,7 +1844,7 @@ export default new (class GUI extends Emitter {
     generate();
 
     dialog.addEventListener("click", e => {
-      if (e.target === dialog) {
+      if (e.target === dialog || 'close' === e.target.closest('button')?.value) {
         dialog.close();
       }
     });
@@ -1867,7 +1874,7 @@ export default new (class GUI extends Emitter {
               .join('')
           }
           <menu style="position: fixed;inset: 0;pointer-events: none;display: flex;padding: 0;margin: 0;justify-content: space-between;align-items: center;font: 50px Monospace;">
-            <button value="close" title="close"    style="width: 80px;height: 80px;border: 0;pointer-events: all;background: none;color: #fff;position: fixed;right: 0;top: 0;">🗙</button>
+            <button value="close" class="dialog-close-button" aria-label="${_('close')}" style="pointer-events: all;position: fixed;right: 12px;top: 12px;"><i class="fas fa-times" aria-hidden="true"></i></button>
             <button value="prev"  title="Previous" style="width: 80px;height: 80px;border: 0;pointer-events: all;" ${1 === images.length ? 'hidden' : ''}>&lsaquo;</button>
             <button value="next"  title="Next"     style="width: 80px;height: 80px;border: 0;pointer-events: all;" ${1 === images.length ? 'hidden' : ''}>&rsaquo;</button>
           </menu>
@@ -5261,9 +5268,10 @@ export default new (class GUI extends Emitter {
     const dialog = this.downloadFeatures.dialog = Object.assign(document.createElement('template'), {
       innerHTML: /* html */`
         <dialog aria-label="${_('Export features')}">
-          <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31">
-            <i class="fas fa-download" style="margin-right: .5ch;"></i> ${_('Export features')}
-          </h4>
+          <header class="dialog-titlebar">
+            <h4 style="margin: 0;"><i class="fas fa-download" style="margin-right: .5ch;"></i> ${_('Export features')}</h4>
+            <button type="button" value="close" class="dialog-close-button" aria-label="${_('close')}"><i class="fas fa-times" aria-hidden="true"></i></button>
+          </header>
           <form method="dialog">
             <div class="form-group">
               <label>${_('Layer')}</label>
@@ -5326,7 +5334,7 @@ export default new (class GUI extends Emitter {
     });
 
     dialog.addEventListener('click', event => {
-      if (event.target === dialog) {
+      if (event.target === dialog || 'close' === event.target.closest('button')?.value) {
         dialog.close();
       }
     });

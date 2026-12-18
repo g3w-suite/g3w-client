@@ -15,6 +15,11 @@
       <header class = "metadata-header">
         <i class = "fas fa-info-circle" aria-hidden = "true"></i>
         <h1>{{ $t('Metadata') }}</h1>
+        <button
+          type = "submit"
+          class = "dialog-close-button"
+          :aria-label = "$t('close')"
+        ><i class = "fas fa-times" aria-hidden = "true"></i></button>
       </header>
 
       <!-- METADATA TABS -->
@@ -784,7 +789,7 @@
     font-size: 1.5rem;
   }
 
-  .metadata-header h1 { margin: 0; color: #2c3b41; font-size: 1.9rem; font-weight: 700; }
+  .metadata-header h1 { flex: 1; margin: 0; color: #2c3b41; font-size: 1.9rem; font-weight: 700; }
 
   .metadata-tabs {
     display: grid;

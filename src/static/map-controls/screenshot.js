@@ -281,9 +281,9 @@ const vueComp = ({
             ><i aria-hidden = "true" class = "fas fa-download"></i> {{ $t('Download') }}</a>
             <button
               value = "cancel"
-              style = "border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 0 0 auto auto;width: 40px;height: 40px;"
-              title = 'close'
-            >&times;</button>
+              class = "dialog-close-button dialog-close-button-floating"
+              :aria-label = "$t('close')"
+            ><i class = "fas fa-times" aria-hidden = "true"></i></button>
           </menu>
           <!-- PRINT as PDF or GEOPDF-->
           <iframe

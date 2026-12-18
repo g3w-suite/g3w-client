@@ -9,7 +9,12 @@
     v-disabled = "state.searching || loading || reload"
   >
     <div v-if = "state.searching || loading || reload" class = "bar-loader" style = "border: 0"></div>
-    <h4><b>{{ state.title }}</b></h4>
+    <div class = "search-titlebar">
+      <h4><b>{{ state.title }}</b></h4>
+      <b v-if = "layers_url">
+        <a :href = "layers_url" target = "_blank" rel = "noopener noreferrer">{{ $t('Edit in admin') }}</a>
+      </b>
+    </div>
 
     <section v-if = "filterlayers.length > 0" id = "g3w-search-filter-layers" style = "display: flex; justify-content: space-between">
       <!-- HELP DIV -->
@@ -170,11 +175,11 @@
         </div>
 
         <!-- "AUTOFILTER" -->
-        <div class = "form-group" v-disabled = "'data' !== state.return">
-          <label title = "Whether automatically filter geometries displayed within the map<br>in order to show only those related to current search results." data-placement = "right" style = "display: block;">
+        <div class = "form-group search-autofilter" v-disabled = "'data' !== state.return">
+          <label title = "Whether automatically filter geometries displayed within the map<br>in order to show only those related to current search results." data-placement = "top">
             <input type = "checkbox" v-model = "autofilter" style = "margin:0;" />
             <span v-t = "'Filter results'"></span>
-            <i class = "fa fa-filter fa-pull-right" :style = "{ opacity: state.autofilter.value ? 1 : .5 }"></i>
+            <i aria-hidden = "true" class = "fa fa-filter" :style = "{ opacity: state.autofilter.value ? 1 : .5 }"></i>
           </label>
         </div>
 
@@ -182,9 +187,9 @@
         <div class = "form-group">
           <button
             id          = "dosearch"
-            class       = "btn btn-block pull-right"
+            class       = "btn btn-block search-submit"
             @click.stop = "doSearch"
-          >{{ $t('dosearch') }}</button>
+          ><i class = "fas fa-search" aria-hidden = "true"></i>{{ $t('dosearch') }}</button>
         </div>
 
       </form>
@@ -192,9 +197,6 @@
 
     <!-- SEARCH FOOTER -->
     <slot name = "footer"></slot>
-
-    <!-- Click to open G3W-ADMIN's project layers page -->
-    <div v-if = "layers_url" style = "padding-top: 5em;"><b><a :href = "layers_url" target = "_blank">{{ $t('Edit in admin') }}</a></b></div>
 
   </div>
 </template>
@@ -645,6 +647,33 @@
   .g3w-search-form label {
     color: #fff;
   }
+  .search-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 0 14px;
+  }
+  .search-titlebar h4 {
+    margin: 0;
+  }
+  .g3w-search-form .search-autofilter label,
+  .g3w-search-form .search-autofilter span {
+    color: #000;
+  }
+  .g3w-search-form .search-autofilter label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    cursor: pointer;
+  }
+  .g3w-search-form .search-autofilter input {
+    flex: 0 0 auto;
+  }
+  .g3w-search-form .search-autofilter i {
+    margin-left: auto;
+  }
   .g3w-search-form .search-logicop {
     width: 100%;
     position: relative;
@@ -662,13 +691,25 @@
     background: var(--bgcolor);
   }
   #dosearch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
     color: #fff;
     font-weight: bold;
     margin-top: 15px;
     background-color: var(--skin-color);
+    border: 0;
+    border-radius: 6px;
   }
   #dosearch:hover {
     color: #fff;
+    background-color: hsl(from var(--skin-color) h s calc(l - 8));
+  }
+  #dosearch:focus-visible {
+    outline: 2px solid var(--skin-color);
+    outline-offset: 3px;
   }
   .search-label {
     width: 100%;

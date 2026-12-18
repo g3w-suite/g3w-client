@@ -26,6 +26,11 @@
           <span v-t = "'changemap'"></span>
           <h1 id = "change-map-title">{{ 'root' === current ? $t('changemap') : (parent && (parent.title || parent.name)) || $t('changemap') }}</h1>
         </div>
+        <button
+          type = "submit"
+          class = "dialog-close-button"
+          :aria-label = "$t('close')"
+        ><i class = "fas fa-times" aria-hidden = "true"></i></button>
       </header>
 
       <div class = "change-map-content" :aria-busy = "loading">
@@ -426,6 +431,7 @@ export default {
   }
 
   .change-map-heading {
+    flex: 1;
     min-width: 0;
   }
 
