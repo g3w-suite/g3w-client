@@ -9,6 +9,7 @@
     class  = "treeview-menu menu-items"
   >
 
+    <template v-if = "!showaddform">
     <!-- BOOKMARS LIST -->
     <li v-if = "is_staff" class = "content-bookmarks" style = "display: flex; justify-content: space-between; background: transparent; border-radius: 0;cursor: unset;">
       <span>{{ $t('Project Bookmarks') }}</span>
@@ -96,22 +97,12 @@
         title       = "add"
         :aria-label = "$t('add')"
         @click.stop = "showAddForm"
+        ref         = "add_bookmark_button"
         class       = "map-theme-add"
         style       = "padding: 5px; font-size: 1.2em;"
       >
         <i aria-hidden="true" class = "fas fa-plus-square"></i>
       </button>
-    </li>
-
-    <li v-if = "showaddform" class = "add-bookmark-form">
-      <form @submit.prevent = "addBookMark">
-        <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
-        <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
-        <div class = "add-bookmark-actions">
-          <button type = "button" class = "btn" @click.stop = "showaddform = false">{{ $t('close') }}</button>
-          <button type = "submit" class = "btn btn-success">{{ $t('add') }}</button>
-        </div>
-      </form>
     </li>
 
     <li
@@ -152,6 +143,20 @@
       >
         <i aria-hidden="true" class = "fas fa-trash"></i>
       </button>
+    </li>
+    </template>
+
+    <li v-else class = "add-bookmark-form">
+      <button type = "button" class = "bookmark-back" @click = "closeAddForm">
+        <i class = "fas fa-chevron-left" aria-hidden = "true"></i> {{ $t('back') }}
+      </button>
+      <form @submit.prevent = "addBookMark">
+        <label for = "add-bookmark">{{ $t('Name of new spatial bookmark') }} *</label>
+        <input id = "add-bookmark" type = "text" required class = "form-control" ref="add_bookmark_input" v-model = "addbookmarkinput" />
+        <div class = "add-bookmark-actions">
+          <button type = "submit" class = "btn btn-success">{{ $t('add') }}</button>
+        </div>
+      </form>
     </li>
 
   </ul>
@@ -237,10 +242,11 @@
         });
 
         this.saveUserBookMarks();
-        this.showaddform = false;
+        this.closeAddForm();
       },
 
       removeBookMark(id) {
+        this.clearPreview();
         this.user_bookmarks = this.user_bookmarks.filter(b => id !== b.id);
         this.saveUserBookMarks();
       },
@@ -257,6 +263,12 @@
         this.showaddform      = true;
         await this.$nextTick();
         this.$refs.add_bookmark_input?.focus();
+      },
+
+      async closeAddForm() {
+        this.showaddform = false;
+        await this.$nextTick();
+        this.$refs.add_bookmark_button?.focus();
       },
 
       async getBookmarkExtent({ extent, crs }) {
@@ -411,11 +423,65 @@
     margin-bottom: 6px;
   }
 
+  .bookmark-back {
+    min-height: 44px;
+    margin-bottom: 12px;
+    padding: 6px 10px;
+    border: 1px solid #aabcc1;
+    border-radius: 6px;
+    color: #245b67;
+    background: #fff;
+    font-weight: 700;
+  }
+
+  .bookmarks-dialog .bookmark-back {
+    position: absolute;
+    z-index: 2;
+    top: 16px;
+    right: 76px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+  }
+
+  .bookmarks-dialog:has(.bookmark-back) .map-themes-header h2 {
+    padding-right: 100px;
+  }
+
+  .bookmarks-dialog:has(.bookmark-back) .dialog-close-button {
+    align-self: flex-start;
+  }
+
+  .bookmark-back:focus-visible {
+    outline: 2px solid #245b67;
+    outline-offset: 2px;
+  }
+
   .bookmarks-dialog .add-bookmark-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 12px;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success {
+    min-width: 120px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    background: #087343;
+    font-weight: 700;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success:hover {
+    background: #075c37;
+  }
+
+  .bookmarks-dialog .add-bookmark-actions .btn-success:focus-visible {
+    outline: 3px solid #176b83;
+    outline-offset: 2px;
   }
 
   #add-bookmark:user-invalid {

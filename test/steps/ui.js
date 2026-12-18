@@ -151,7 +151,7 @@ const componentBehaviors = {
     globalThis.window = { localStorage: storage };
     const state = { project: { getId: () => 'project' } };
     const bookmarks = await component('SpatialBookMarks.vue', stateImports(state));
-    const context = { user_bookmarks: [{ id: 'keep' }, { id: 'remove' }] };
+    const context = { user_bookmarks: [{ id: 'keep' }, { id: 'remove' }], clearPreview() {} };
     context.saveUserBookMarks = () => bookmarks.methods.saveUserBookMarks.call(context);
     bookmarks.methods.removeBookMark.call(context, 'remove');
     return [JSON.parse(storage.getItem('SPATIALBOOKMARKS')).project, [{ id: 'keep' }]];

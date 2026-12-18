@@ -487,7 +487,13 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
     try {
       bookmarks.showAddForm();
       await Vue.nextTick();
-      const open = bookmarks.showaddform && !!bookmarks.$refs.add_bookmark_input;
+      const open = bookmarks.showaddform && document.activeElement === bookmarks.$refs.add_bookmark_input
+        && !bookmarks.$el.querySelector('.content-bookmarks');
+      bookmarks.$el.querySelector('.bookmark-back').click();
+      await Vue.nextTick();
+      const back = !bookmarks.showaddform && document.activeElement === bookmarks.$refs.add_bookmark_button;
+      bookmarks.$refs.add_bookmark_button.click();
+      await Vue.nextTick();
       bookmarks.addbookmarkinput = 'City';
       bookmarks.addBookMark();
       await Vue.nextTick();
@@ -501,9 +507,15 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
       await Vue.nextTick();
       bookmarks.$emit('close');
       await Vue.nextTick();
+      await bookmarks.previewBookmark(bookmark);
+      let resolveExtent;
+      bookmarks.getBookmarkExtent = () => new Promise(resolve => { resolveExtent = resolve; });
+      const pendingPreview = bookmarks.previewBookmark(bookmark);
       bookmarks.removeBookMark(bookmark.id);
+      resolveExtent(bookmark.extent);
+      await pendingPreview;
       return {
-        open, staff: bookmarks.is_staff, language: bookmarks.lang,
+        open, back, staff: bookmarks.is_staff, language: bookmarks.lang,
         saved: { ...saved.project[0], id: !!saved.project[0].id }, other: saved.other,
         calls: calls.map(call => call.highlight ? { ...call, highlight: call.highlight.getExtent() } : call),
         closed: !bookmarks.showaddform,
@@ -516,7 +528,7 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
     }
   });
   assert.deepEqual(result, {
-    open: true, staff: true, language: 'en',
+    open: true, back: true, staff: true, language: 'en',
     saved: { id: true, name: 'City', extent: [0, 0, 10, 10], removable: true, crs: { authid: 'EPSG:3857', epsg: 3857 } },
     other: [{ id: 'keep' }],
     calls: [
@@ -527,6 +539,8 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
       { highlight: false },
       { extent: [0, 0, 10, 10], force: true },
       { share: 'http://core.test/' },
+      { highlight: false },
+      { highlight: [0, 0, 10, 10], zoom: false, duration: Infinity },
       { highlight: false },
     ],
     closed: true, remaining: [], sidebarHidden: true,
