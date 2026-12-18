@@ -628,7 +628,7 @@ export default new (class GUI extends Emitter {
     comp.onbefore('setOpen', bool => {
       const search = g3w.app.getComponent('search').getInternalComponent();
       // autotoggle query builder panel when there is no other saved search
-      if (bool && !search.state.searches.length && !search.state.querybuildersearches.length) {
+      if (bool && !document.querySelector('.search-dialog[open]') && !search.state.searches.length && !search.state.querybuildersearches.length) {
         search.showQueryBuilderPanel();
       }
     });

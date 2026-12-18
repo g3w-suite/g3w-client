@@ -93,6 +93,7 @@ export default {
   methods: {
     /**@since 4.1.0  ORIGINAL SOURCE: src/g3w-app.js@v4.0.0*/
     showQueryBuilderPanel() {
+      this.closeSearchDialog();
       GUI.closeContent();
       GUI.closeSideBar();
       return new Panel({
@@ -103,7 +104,12 @@ export default {
     },
 
     showPanel(config = {}) {
+      this.closeSearchDialog();
       this.$options.service.showPanel(config);
+    },
+
+    closeSearchDialog() {
+      this.$el.closest('.search-dialog')?.close();
     },
 
     /**
@@ -141,6 +147,7 @@ export default {
     },
 
     edit(search) {
+      this.closeSearchDialog();
       const opts = {
         id:            search.id,
         name:          search.name,
@@ -157,6 +164,7 @@ export default {
      * ORIGINAL SOURCE: src/services/querybuilder.js@v3.9.3
      */
     async run(search) {
+      this.closeSearchDialog();
       search.qbloading = true;
       try {
         const layer = getCatalogLayerById(search.layerId);

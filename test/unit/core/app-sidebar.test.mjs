@@ -324,6 +324,35 @@ test('bookmarks opens its existing component in a modal instead of the catalog',
   assert.equal(component.open, false);
 });
 
+test('search opens its existing component in a modal instead of the sidebar', async () => {
+  const env = setup();
+  let opened = 0;
+  let mounted;
+  const node = {};
+  const component = {
+    id: 'search', open: false, collapsible: true,
+    getOpen() { return this.open; },
+    setOpen(open) { this.open = open; },
+    getInternalComponent: () => ({ $el: node }),
+  };
+  env.state.sidebar.components.push(component);
+  env.state.sidebar.open = true;
+  env.context.$refs = {
+    searchDialog: { showModal() { opened++; } },
+    searchContent: { appendChild(value) { mounted = value; } },
+  };
+  await env.select('search');
+  assert.equal(opened, 1);
+  assert.equal(mounted, node);
+  assert.equal(env.state.sidebar.open, false);
+  assert.equal(component.open, true);
+  env.app.methods.onSearchDialogClose.call(env.context);
+  assert.equal(component.open, false);
+  const css = readFileSync(new URL('../../../src/static/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.search-dialog\[open\][^{]*\{[^}]*max-height: min\(640px, calc\(100vh - 48px\)\)/);
+  assert.match(css, /\.search-dialog #g3w-search > li\s*\{[^}]*color: #212c31/);
+});
+
 test('Print opens in the centered tool dialog and closes through the native lifecycle', async () => {
   const source = readFileSync(new URL('../../../src/g3w-app.js', import.meta.url), 'utf8');
   const start = source.indexOf('  async showUserMessage({');

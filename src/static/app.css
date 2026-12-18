@@ -1476,6 +1476,12 @@ body.is-mobile .tree-item input[type="checkbox"]    { accent-color: var(--skin-c
 .map-themes-header .map-theme-action   { flex: 0 0 40px; width: 40px; height: 40px; align-self: flex-start; border-radius: 8px; color: inherit; }
 .map-themes-dialog > #g3w-themes,
 .bookmarks-dialog > div                { padding: 16px 20px; }
+.search-dialog[open]                    { display: flex; flex-direction: column; max-height: min(640px, calc(100vh - 48px)); overflow: hidden; }
+.search-dialog > div                    { min-height: 0; padding: 16px 20px; overflow-y: auto; }
+.search-dialog #g3w-search              { margin: 0; padding: 0; color: #212c31; }
+.search-dialog #g3w-search > li         { color: #212c31; background: #f4f7f8; border-color: #d6e0e2; }
+.search-dialog #g3w-search > li:hover,
+.search-dialog #g3w-search > li:focus-visible { background: #e8f0f1; }
 dialog[data-tool-dialog]:not(.map-themes-dialog) > form { padding: 8px 20px 20px; }
 dialog:not(.map-themes-dialog) > form .form-control { min-height: 44px; border: 1px solid #8a9da2; border-radius: 8px; }
 dialog:not(.map-themes-dialog) > form .btn-success { min-height: 44px; border: 0; border-radius: 8px; background: #087343; color: #fff; font-weight: 700; }

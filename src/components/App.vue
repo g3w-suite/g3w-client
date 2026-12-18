@@ -858,6 +858,27 @@
       <div ref = "bookmarksContent"></div>
     </dialog>
 
+    <dialog
+      ref = "searchDialog"
+      class = "map-themes-dialog search-dialog"
+      aria-labelledby = "search-title"
+      data-tool-dialog
+      @close = "onSearchDialogClose"
+    >
+      <header class = "map-themes-header">
+        <i class = "fas fa-search" aria-hidden = "true"></i>
+        <h2 id = "search-title">{{ $t(ApplicationState.project.state.search_title || 'search') }}</h2>
+        <button
+          type = "button"
+          class = "map-theme-action"
+          :aria-label = "$t('close')"
+          :data-i18n-title = "'close'"
+          @click = "$refs.searchDialog.close()"
+        ><i class = "fas fa-times" aria-hidden = "true"></i></button>
+      </header>
+      <div ref = "searchContent"></div>
+    </dialog>
+
     <!-- ADD NEW MAP THEME (FORM) -->
     <dialog ref = "add_map_theme" data-tool-dialog :aria-label = "$t('Name of new map theme')" @beforetoggle = "onBeforetoggleThemeDialog" @close = "onAddThemeClose">
       <div style="display: flex; justify-content: end; padding-top: 5px;">
@@ -1411,6 +1432,10 @@ export default {
       ApplicationState.sidebar.components.find(item => item.id === 'spatialbookmarks')?.setOpen(false);
     },
 
+    onSearchDialogClose() {
+      ApplicationState.sidebar.components.find(item => item.id === 'search')?.setOpen(false);
+    },
+
     /** Open a control's command, modal or sidebar content without bypassing panel locks. */
     async selectSidebarItem(id) {
       const component = ApplicationState.sidebar.components.find(item => item.id === id);
@@ -1424,6 +1449,11 @@ export default {
         case 'change-map': return this.openChangeMapMenu();
         case 'metadata': return document.querySelector('#metadata > a').click();
         case 'themes': return GUI.showToolDialog(this.$refs.mapThemesDialog);
+        case 'search':
+          this.$refs.searchContent.appendChild(component.getInternalComponent().$el);
+          GUI.hideSidebar();
+          GUI.showToolDialog(this.$refs.searchDialog);
+          return component.setOpen(true);
         case 'spatialbookmarks':
           // Reuse the mounted component: its bookmark data and listeners stay intact.
           this.$refs.bookmarksContent.appendChild(component.getInternalComponent().$el);
