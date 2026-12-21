@@ -4877,6 +4877,7 @@ export default new (class GUI extends Emitter {
   async addExternalLayer(externalLayer, options = {}) {
 
     let vectorLayer;
+    const geolayer = false !== options.geolayer;
 
     // vector layer
     if (externalLayer instanceof ol.layer.Vector) {
@@ -4892,7 +4893,7 @@ export default new (class GUI extends Emitter {
         features: []
       };
 
-      if (options.color) {
+      if (options.color && geolayer) {
         vectorLayer.setStyle(Object.assign(
           feat => {
             options.color = options.color.rgba ? 'rgba(' + [options.color.rgba.r, options.color.rgba.g, options.color.rgba.b, options.color.rgba.a].join() + ')' : options.color;
@@ -4973,6 +4974,8 @@ export default new (class GUI extends Emitter {
          * @since 3.8.3
          */
         downloadUrl: options.downloadUrl,
+        geolayer, //@since 4.1.0 false = alphanumeric table (eg. csv without geometry)
+        openattributetable: true,
         toc:         true, //@since 4.1.0 whether to show layer in TOC
       };
     }
@@ -5000,6 +5003,8 @@ export default new (class GUI extends Emitter {
       externalLayer.getSource().on(`${image}loaderror`, this.onLayerLoadError);
     }
 
+    externalLayer.geolayer = geolayer;
+
     // skip when another layer with the same name was already added
     if (this.getLayerByName(externalLayer.name)) {
       this.showUserMessage({ type: 'warning', message: `Layer with same name already added: <b>${externalLayer.name}</b>` });
@@ -5009,13 +5014,13 @@ export default new (class GUI extends Emitter {
 
     const layer    = 'vector' === type ? vectorLayer : externalLayer;
     const features = 'vector' === type && layer.getSource().getFeatures() || [];
-    const extent   = 'vector' === type && layer.getSource().getExtent()   || [];
+    const extent   = 'vector' === type && geolayer && layer.getSource().getExtent() || [];
 
     // prefix each feature with layer id
     features.forEach((f, i) => f.setId(`${externalLayer.id}_${i}`));
 
     if (features.length) {
-      externalLayer.geometryType = features[0].getGeometry().getType();
+      externalLayer.geometryType = features.find(f => f.getGeometry())?.getGeometry().getType() ?? 'NoGeometry';
       externalLayer.selected     = false;
     }
 
@@ -5035,7 +5040,7 @@ export default new (class GUI extends Emitter {
     externalLayer.getGeometryType     = externalLayer.getGeometryType     || (() => externalLayer.geometryType);
     externalLayer.isSelected          = externalLayer.isSelected          || (() => externalLayer.selected);
     externalLayer.setSelected         = externalLayer.setSelected         || (s => externalLayer.selected = s);
-    externalLayer.isQueryable         = externalLayer.isQueryable         || (() => !!vectorLayer);
+    externalLayer.isQueryable         = externalLayer.isQueryable         || (() => !!vectorLayer && geolayer);
     externalLayer.isVisible           = externalLayer.isVisible           || (() => {
       if (vectorLayer) {
         externalLayer.visible = vectorLayer.getVisible();
@@ -5058,13 +5063,18 @@ export default new (class GUI extends Emitter {
     this.#layers.external.push(layer);
 
     if (vectorLayer && false !== options.persistent) {
-      idb.getItem('externalLayers').then(externalLayers => {
-        idb.setItem('externalLayers', {
-          ...(externalLayers || {}),
-          [vectorLayer.get('name')]: {
-            features: new ol.format.GeoJSON().writeFeatures(vectorLayer.getSource().getFeatures()),
-            options
-          }
+      // defer heavy GeoJSON serialization (large files) after UI updates
+      (window.requestIdleCallback || setTimeout)(() => {
+        if (!this.#layers.external.includes(layer)) return;
+        idb.getItem('externalLayers').then(externalLayers => {
+          if (!this.#layers.external.includes(layer)) return;
+          return idb.setItem('externalLayers', {
+            ...(externalLayers || {}),
+            [vectorLayer.get('name')]: {
+              features: new ol.format.GeoJSON().writeFeatures(vectorLayer.getSource().getFeatures()),
+              options
+            }
+          });
         });
       });
     }
@@ -5073,7 +5083,7 @@ export default new (class GUI extends Emitter {
 
     // invoke `onAddExternalLayer` on each map control + add vector layer "queryresults" 
     if ('vector' === type) {
-      this.registerVectorLayer(layer);
+      if (geolayer) this.registerVectorLayer(layer);
       this.#events.unwatches[externalLayer.name] = [];
       this.#controls.forEach(({ control }) => control?.onAddExternalLayer?.({ layer: externalLayer, unWatches: this.#events.unwatches[externalLayer.name] }));
     }

@@ -505,10 +505,15 @@
     <!-- MAIN (content) -->
     <div v-if = "state.content.loading && 0 === state.contentsdata.length" class = "bar-loader" style = "border: 0; position: absolute; z-index: 1;"></div>
     
-    <div id = "map" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDrop" @dragleave.prevent = "onDrop" @dragover.prevent>
+    <div id = "map" class = "g3w-map" @drop.prevent = "onDrop" @dragenter.prevent = "onDragEnter" @dragleave.prevent = "onDragLeave" @dragover.prevent>
 
-      <div class = "drop-area" hidden>
-        Upload Files
+      <div class = "drop-area" :hidden = "!dropAreaVisible">
+        <div class="drop-area-panel" role="status" aria-live="polite">
+          <i aria-hidden="true" class="fas fa-cloud-upload-alt"></i>
+          <strong>{{ $t('Add your file here') }}</strong>
+          <small v-if = "dropFileName" class = "drop-area-filename">{{ dropFileName }}</small>
+          <small v-else class = "drop-area-formats">{{ dropSupportedFormats }}</small>
+        </div>
       </div>
 
       <div id = "aria-live" role="status" aria-live="polite">
@@ -942,6 +947,10 @@ import ModalAccessibility      from 'components/ModalAccessibility.vue';
 import CatalogTree             from 'components/CatalogTree.vue';
 import { gettext as _ }        from 'g3w-i18n';
 
+// Keep this list in sync with the accept attribute of #addcustomlayer.
+const SUPPORTED_EXTERNAL_EXTENSIONS = new Set([
+  'zip', 'geojson', 'json', 'kml', 'kmz', 'gpx', 'gml', 'csv',
+]);
 
 export default {
 
@@ -968,6 +977,9 @@ export default {
         checked:   false,
         collapsed: false,
       },
+      dropAreaVisible: false,
+      dropDepth:       0,
+      dropFileName:    '',
       // user themes
       active_theme:             ApplicationState.map_theme,
       custom_theme_input:       null,
@@ -987,31 +999,8 @@ export default {
 
   computed: {
 
-    activeSidebarId() {
-      return ApplicationState.sidebar.components.find(component => component.getOpen())?.id || this.selected_sidebar;
-    },
-
-    sidebarTitle() {
-      return (this.panels.length && ApplicationState.sidebar.title) || this.sidebarControls.find(item => item.id === this.activeSidebarId)?.title || '';
-    },
-
-    sidebarControls() {
-      return [
-        { id: 'legend', title: 'legend', icon: 'fas fa-list-alt' },
-        { id: 'metadata', title: 'Metadata', icon: 'fas fa-file-code' },
-        ...ApplicationState.sidebar.components.filter(component => component.visible).map(component => ({
-          id: component.id,
-          title: String(component.title || component.id),
-          icon: component.icon,
-          iconColor: component.iconColor,
-          disabled: component.disabled,
-          open: component.getOpen(),
-        })),
-        ...(ApplicationState.project.state.layerstree[0].nodes.length ? [{ id: 'themes', title: 'THEME', icon: 'far fa-eye' }] : []),
-        { id: 'catalog', title: 'Layers', icon: 'fas fa-layer-group', iconColor: 'rgb(1, 154, 76)' },
-        { id: 'add-layer', title: 'Add Layer', icon: 'fas fa-cloud-download-alt' },
-        ...(this.has_related_maps && !ApplicationState.iframe ? [{ id: 'change-map', title: 'changemap', icon: 'fas fa-map-marked-alt' }] : []),
-      ];
+    dropSupportedFormats() {
+      return [...SUPPORTED_EXTERNAL_EXTENSIONS].map(extension => `.${extension}`).join(' · ');
     },
 
     languages() {
@@ -1513,33 +1502,54 @@ export default {
      * 
      * @since 4.1.0
      */
+    onDragEnter(e) {
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      this.dropDepth += 1;
+      this.dropAreaVisible = true;
+      const file = e.dataTransfer.files?.[0] || Array.from(e.dataTransfer.items || []).find(item => 'file' === item.kind)?.getAsFile();
+      if (file?.name) this.dropFileName = file.name;
+    },
+
+    onDragLeave(e) {
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      this.dropDepth = Math.max(0, this.dropDepth - 1);
+      if (!this.dropDepth) {
+        this.dropAreaVisible = false;
+        this.dropFileName = '';
+      }
+    },
+
     onDrop(e) {
-      document.querySelector('.drop-area').toggleAttribute('hidden', 'dragenter' !== e.type);
-      if (e.dataTransfer.files && 'drop' === e.type) {
-        const q = document.querySelector.bind(document);
-        // set modal options
-        const setOption = async (el, value) => {
-          el = '#modal-addlayer ' + el;
-          await waitFor(() => q(el), 1000);
-          q(el).value = value;
-          q(el).dispatchEvent(new Event('input'));
-          q(el).dispatchEvent(new Event('change'));
-        }
-        const setFile = async (file) => {
-          await waitFor(() => !q('#add-layer-type').value, 5000);
-          if (GUI.getLayerByName(file.name)) {
-            return console.assert(!GUI.getLayerByName(file.name), `Unable to add layer: ${file.name}`);
-          }
-          setTimeout(() => console.assert(GUI.getLayerByName(file.name), `Unable to add layer: ${file.name}`), 2500);
-          await setOption('#add-layer-type', 'file');
-          await waitFor(() => q('#addcustomlayer input[type="file"]'), 1000);
-          const data = new DataTransfer();
-          data.items.add(file);
-          q('#addcustomlayer input[type="file"]').files = data.files;
-          q('#addcustomlayer input[type="file"]').dispatchEvent(new Event('change'));
-          $('#modal-addlayer').modal('show');
-        }
-        setFile(e.dataTransfer.files[0]);
+      this.dropDepth       = 0;
+      this.dropAreaVisible = false;
+      this.dropFileName    = '';
+      const file = e.dataTransfer?.files?.[0];
+      if (file) this.openDroppedFile(file);
+    },
+
+    async openDroppedFile(file) {
+      if (!file) return;
+      const extension = file.name.split('.').at(-1).toLowerCase();
+      if (!SUPPORTED_EXTERNAL_EXTENSIONS.has(extension)) {
+        return;
+      }
+      if (GUI.getLayerByName(file.name)) {
+        console.assert(!GUI.getLayerByName(file.name), `Unable to add layer: ${file.name}`);
+        return;
+      }
+
+      setTimeout(() => console.assert(GUI.getLayerByName(file.name), `Unable to add layer: ${file.name}`), 2500);
+
+      const q = document.querySelector.bind(document);
+      const modal = q('#modal-addlayer');
+      const vm = modal?.__vue__;
+      // Delegate file injection to the modal so it always follows the real parser and reset flow.
+      if (vm?.loadDroppedFile) {
+        await vm.loadDroppedFile(file);
+      } else {
+        $('#modal-addlayer').modal('show');
+        await waitFor(() => q('#modal-addlayer').__vue__?.loadDroppedFile, 1000);
+        await q('#modal-addlayer').__vue__.loadDroppedFile(file);
       }
     },
 
@@ -1580,7 +1590,7 @@ export default {
         ...(this.ApplicationState.catalog.external?.vector || []),
         ...(this.ApplicationState.catalog.external?.wms || []),
         ...(this.ApplicationState.catalog.external?.tms || []),
-      ].forEach(l => l.checked = this.externalayers.checked);
+      ].filter(l => false !== l.geolayer).forEach(l => l.checked = this.externalayers.checked);
     },
 
     /**
@@ -1602,7 +1612,7 @@ export default {
         ...(ApplicationState.catalog.external?.vector || []),
         ...(ApplicationState.catalog.external?.wms || []),
         ...(ApplicationState.catalog.external?.tms || []),
-      ];
+      ].filter(l => false !== l.geolayer);
       this.externalayers.checked = !!(checked.length && checked.every(l => l.checked));
     },
 

@@ -74,7 +74,7 @@
 
     <!-- Layer Legend -->
     <li
-      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer && !layerstree.exclude_from_legend"
+      v-if                = "['project', 'layer'].includes(context) && layerstree.geolayer && !layerstree.exclude_from_legend && !layerstree.external"
       @click.prevent.stop = "showLegend"
     >
       <i class = "fas fa-list"></i> {{ $t('legend') }}
@@ -102,14 +102,14 @@
       <!-- Attribute Table -->
       <li
         v-if                = "canOpenAttributeTable(layer)"
-        @click.prevent.stop = "showAttributeTable(layer.id)"
+        @click.prevent.stop = "showAttributeTable(layer)"
       >
         <i aria-hidden = "true" class = "fas fa-list-alt"></i> {{ $t('Open Attribute Table') }}
       </li>
 
       <!-- Change z-index of ol layer. On top or button -->
       <li
-        v-if = "isExternalLayer(layer)"
+        v-if = "isExternalLayer(layer) && false !== layer.geolayer"
       >
         <i class = "fa fa-sort"></i>
         {{ $t('layer_position.message') }} ({{ $t('layer_position.' + layer.position) }})
@@ -159,7 +159,7 @@
         v-if = "canShowOpacityPicker(layer)"
       >
         <i class = "fas fa-sliders-h"></i>
-        {{ $t('Opacity') }} ({{ (layer.opacity / 100) }})
+        {{ $t('Opacity') }} ({{ isExternalVectorLayer(layer) ? layer.opacity : (layer.opacity / 100) }})
         <i class = "fas fa-chevron-right" style = "position: absolute; right: 0; margin-top: 3px"></i>
         <ul class = "sub-contex-menu">
           <li style = "display: list-item;">
@@ -168,9 +168,9 @@
               @change = "onLayerOpacity"
               v-model = "layer.opacity"
               min    = "0"
-              max    = "100"
-              step   = "1"
-              list   = "opacity-markers"
+              :max   = "isExternalVectorLayer(layer) ? 1 : 100"
+              :step  = "isExternalVectorLayer(layer) ? 0.01 : 1"
+              :list  = "isExternalVectorLayer(layer) ? 'external-vector-opacity-markers' : 'opacity-markers'"
             >
             <datalist id ="opacity-markers" style ="display: flex; justify-content: space-between;">
               <option value = "0">0</option>
@@ -178,6 +178,13 @@
               <option value = "50">0.50</option>
               <option value = "75">0.75</option>
               <option value = "100">1</option>
+            </datalist>
+            <datalist v-if = "isExternalVectorLayer(layer)" id = "external-vector-opacity-markers">
+              <option>0</option>
+              <option>0.25</option>
+              <option>0.5</option>
+              <option>0.75</option>
+              <option>1</option>
             </datalist>
           </li>
         </ul>
@@ -368,6 +375,9 @@
   import { copyUrl }             from 'utils/copyUrl';
   import { normalizeEpsg }       from 'utils/normalizeEpsg';
   import { gettext as _ }        from 'g3w-i18n';
+  
+  import Table                   from 'components/Table.vue';
+
 
   /**
    * @see https://www.w3schools.com/howto/howto_js_draggable.asp 
@@ -741,9 +751,84 @@
         return '';
       },
 
-      showAttributeTable(layerId) {
-        getCatalogLayerById(layerId).openAttributeTable();
+      showAttributeTable(layer) {
+        if (layer.projectLayer) {
+          getCatalogLayerById(layer.id).openAttributeTable();
+        } else {
+          this.openExternalAttributeTable(layer);
+        }
         this.closeMenu();
+      },
+
+      /**
+       * Open attribute table of an external vector layer (client side data)
+       *
+       * @since 4.1.0
+       */
+      openExternalAttributeTable(layer) {
+        const features = GUI.getLayerByName(layer.name).getSource().getFeatures();
+        //get feature properties excluding geometry and undefined keys
+        const geometryFields = layer.geolayer
+          ? new Set(features.map(f => f.getGeometryName()).filter(Boolean))
+          : new Set();
+        const props = f => Object.fromEntries(
+          Object.entries(f.getProperties()).filter(([key]) => 'undefined' !== key && !geometryFields.has(key))
+        );
+        const headers  = [...new Set(features.flatMap(f => Object.keys(props(f))))].map(name => ({ name, label: name }));
+        const text     = v => String(v ?? '').toLowerCase();
+        // Table's field renderer uses v-html, so escape values only after filtering and sorting.
+        const plainText = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const geojson  = new ol.format.GeoJSON();
+        let pageLength;
+
+        new (Vue.extend(Table))({
+          layer: {
+            state: {
+              id:        layer.id,
+              geolayer:  layer.geolayer,
+              filter:    { active: false, pagination: false, current: null },
+              selection: { active: false, fids: new Set() },
+            },
+            getId:                       () => layer.id,
+            getTitle:                    () => layer.title,
+            isGeoLayer:                  () => false,
+            getTableHeaders:             () => headers,
+            getRelations:                () => ({ getArray: () => [] }),
+            hasRelations:                () => false,
+            getAttributeTablePageLength: () => pageLength,
+            setAttributeTablePageLength: l => pageLength = l,
+            isSelected:                  () => false,
+            clearSelectionFids()         {},
+            toggleToken()                {},
+            on()                         {},
+            off()                        {},
+            async getDataTable({ field, search, ordering, page = 1, page_size } = {}) {
+              let rows = features.map(f => ({ id: f.getId(), properties: props(f), feature: f }));
+              if (search) {
+                rows = rows.filter(r => Object.values(r.properties).some(v => text(v).includes(text(search))));
+              }
+              // column filters: "name|ilike|value|AND,name2|ilike|value2"
+              (field ? field.split('|AND,') : []).forEach(cond => {
+                const [name, value] = cond.replace(/\|AND$/, '').split('|ilike|');
+                rows = rows.filter(r => text(r.properties[name]).includes(text(value)));
+              });
+              if (ordering) {
+                const desc = ordering.startsWith('-');
+                const name = desc ? ordering.slice(1) : ordering;
+                rows.sort((a, b) => String(a.properties[name] ?? '').localeCompare(String(b.properties[name] ?? ''), undefined, { numeric: true }) * (desc ? -1 : 1));
+              }
+              const start = (page - 1) * Number(page_size || rows.length);
+              return {
+                count:    rows.length,
+                features: (page_size ? rows.slice(start, start + Number(page_size)) : rows).map(({ id, properties, feature }) => ({
+                  id,
+                  properties: Object.fromEntries(Object.entries(properties).map(([name, value]) => [name, plainText(value)])),
+                  geometry: feature.getGeometry() && geojson.writeGeometryObject(feature.getGeometry()),
+                })),
+              };
+            },
+          },
+        });
       },
 
       async showMetadata(layerId){
@@ -884,7 +969,7 @@
        * @since 3.8.3
        */
       isExternalVectorLayer(layer) {
-        return !layer.projectLayer && 'vector' === layer._type;
+        return !layer.projectLayer && 'vector' === layer._type && false !== layer.geolayer;
       },
 
       /**
@@ -925,7 +1010,7 @@
        * @since 3.11.0
        */
       onLayerOpacity() {
-        if (this.isExternalImageLayer(this.layer)) {
+        if (this.isExternalImageLayer(this.layer) || this.isExternalVectorLayer(this.layer)) {
            GUI.getLayerById(this.layer.id)?.setOpacity(Number(this.layer.opacity));
         } else {
           getCatalogLayerById(this.layer.id)?.change?.();
