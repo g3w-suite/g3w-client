@@ -999,6 +999,33 @@ export default {
 
   computed: {
 
+    activeSidebarId() {
+      return ApplicationState.sidebar.components.find(component => component.getOpen())?.id || this.selected_sidebar;
+    },
+
+    sidebarTitle() {
+      return (this.panels.length && ApplicationState.sidebar.title) || this.sidebarControls.find(item => item.id === this.activeSidebarId)?.title || '';
+    },
+
+    sidebarControls() {
+      return [
+        { id: 'legend', title: 'legend', icon: 'fas fa-list-alt' },
+        { id: 'metadata', title: 'Metadata', icon: 'fas fa-file-code' },
+        ...ApplicationState.sidebar.components.filter(component => component.visible).map(component => ({
+          id: component.id,
+          title: String(component.title || component.id),
+          icon: component.icon,
+          iconColor: component.iconColor,
+          disabled: component.disabled,
+          open: component.getOpen(),
+        })),
+        ...(ApplicationState.project.state.layerstree[0].nodes.length ? [{ id: 'themes', title: 'THEME', icon: 'far fa-eye' }] : []),
+        { id: 'catalog', title: 'Layers', icon: 'fas fa-layer-group', iconColor: 'rgb(1, 154, 76)' },
+        { id: 'add-layer', title: 'Add Layer', icon: 'fas fa-cloud-download-alt' },
+        ...(this.has_related_maps && !ApplicationState.iframe ? [{ id: 'change-map', title: 'changemap', icon: 'fas fa-map-marked-alt' }] : []),
+      ];
+    },
+
     dropSupportedFormats() {
       return [...SUPPORTED_EXTERNAL_EXTENSIONS].map(extension => `.${extension}`).join(' · ');
     },
