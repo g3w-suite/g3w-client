@@ -311,6 +311,35 @@ Then('desktop search is aligned beside the sidebar controls', async function () 
   assert.equal(await this.page.locator('.ol-geocoder').evaluate(element => getComputedStyle(element).position), 'static');
 });
 
+Then('the right content panel has space below the header', async function () {
+  const css = read('app.css').replace(/^@import.*$/gm, '');
+  await this.page.setContent(`
+    <style>${css}</style>
+    <nav class="navbar"></nav>
+    <div id="g3w-content" class="g3w-content split-h" style="width: 500px; height: calc(100vh - 76px)">
+      <div class="contents">Results</div>
+    </div>
+    <div id="map_footer">Map footer</div>
+  `);
+  await this.page.evaluate(() => document.body.style.setProperty('--mt', '46px'));
+  for (const width of [1000, 1440]) {
+    for (const height of [550, 900]) {
+      await this.page.setViewportSize({ width, height });
+      const bounds = await this.page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+        return { navbar: rect('.navbar'), panel: rect('#g3w-content'), footer: rect('#map_footer') };
+      });
+      assert.ok(bounds.panel.top - bounds.navbar.bottom >= 10, JSON.stringify(bounds));
+      assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
+    }
+  }
+  await this.page.evaluate(() => document.body.classList.add('is-iframe'));
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 0);
+  await this.page.evaluate(() => document.body.classList.remove('is-iframe'));
+  await this.page.setViewportSize({ width: 999, height: 900 });
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 50);
+});
+
 Then('the sidebar and bottom controls leave the map footer unobstructed', async function () {
   const css = read('app.css').replace(/^@import.*$/gm, '');
   await this.page.setContent(`

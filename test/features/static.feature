@@ -46,6 +46,10 @@ Feature: Static client resources work offline
     Then desktop search is aligned beside the sidebar controls
 
   @static-browser @covers:src/static/app.css
+  Scenario: Desktop results panel stays clear of the floating header and footer
+    Then the right content panel has space below the header
+
+  @static-browser @covers:src/static/app.css
   Scenario: Desktop map footer stays fixed when the sidebar opens
     Then the sidebar and bottom controls leave the map footer unobstructed
 
