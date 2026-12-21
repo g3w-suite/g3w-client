@@ -979,8 +979,8 @@ ul.g3w-tools .tool:hover              { background-color: #374850; }
 .is-iframe :is(.g3w-map-controls-left-bottom, .ol-scale-line)          { bottom: 38px; }
 
 .ol-control button:hover                                                { background-color: var(--skin-color); border-color: var(--skin-color); color: #fff; transform: translateY(-1px); }
-.ol-control button:is(.g3w-ol-toggled, :hover)::before,
-.ol-control button:is(.g3w-ol-toggled, :hover) .ol-compass             { filter: brightness(0) invert(1); }
+.ol-control button:hover::before,
+.ol-control button:hover .ol-compass                                   { filter: brightness(0) invert(1); }
 .ol-control button:focus                                               { background-color: #e5e5e5; outline: none; }
 .ol-control button:focus-visible                                       { outline: 3px solid var(--skin-focus); outline-offset: 4px; }
 .ol-control button.g3w-ol-toggled                                       { background-color: var(--skin-color); border-color: var(--skin-color); color: #fff; transform: translateY(-1px); }
