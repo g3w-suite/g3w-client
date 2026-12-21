@@ -226,6 +226,28 @@ Then('the sidebar offset is included in the map layout', async function () {
   assert.equal(bounds.margin, bounds.sidebar.right);
 });
 
+Then('the right content margin is included in the map layout', async function () {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => g3w.app.showSidebar());
+  await page.waitForTimeout(400);
+  await openContent(page, ['Results']);
+  for (const full of [false, true]) {
+    if (full) await page.locator('.action-button-resize').click();
+    await page.waitForTimeout(400);
+    const bounds = await page.evaluate(() => ({
+      panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
+      sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+      controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
+      padding: g3w.app.getMap().getView().padding[1],
+    }));
+    assert.equal(bounds.panel.right, 1430, JSON.stringify(bounds));
+    assert.ok(bounds.panel.left >= bounds.sidebar.right, JSON.stringify(bounds));
+    assert.ok(bounds.controls.right <= bounds.panel.left, JSON.stringify(bounds));
+    assert.equal(bounds.padding, 1440 - bounds.panel.left, JSON.stringify(bounds));
+  }
+});
+
 Then('the production application displays its project catalog and a ready map', async function () {
   const result = await this.corePage.evaluate(async () => {
     await g3w.app.isReady();

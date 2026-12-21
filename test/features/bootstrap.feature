@@ -11,6 +11,10 @@ Feature: Offline production application
   Scenario: Desktop sidebar aligns with the floating header
     Then the sidebar offset is included in the map layout
 
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Desktop content panel leaves a right margin without covering map controls
+    Then the right content margin is included in the map layout
+
   @ows-method @covers:src/index.prod.js @covers:src/g3w-layer.js @covers:src/g3w-app.js
   Scenario Outline: Map and coordinate queries use the configured OWS method
     Then map requests and a coordinate query use "<method>"

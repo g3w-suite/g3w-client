@@ -331,13 +331,16 @@ Then('the right content panel has space below the header', async function () {
       });
       assert.ok(bounds.panel.top - bounds.navbar.bottom >= 10, JSON.stringify(bounds));
       assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
+      assert.equal(bounds.panel.right, width - 10, JSON.stringify(bounds));
     }
   }
   await this.page.evaluate(() => document.body.classList.add('is-iframe'));
   assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 0);
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().right), 1440);
   await this.page.evaluate(() => document.body.classList.remove('is-iframe'));
   await this.page.setViewportSize({ width: 999, height: 900 });
   assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 50);
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().right), 999);
 });
 
 Then('the sidebar and bottom controls leave the map footer unobstructed', async function () {

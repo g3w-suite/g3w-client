@@ -1600,6 +1600,7 @@ dialog:not(.map-themes-dialog) > form :is(input, select, button):focus-visible {
   }
   body:not(.is-iframe) .g3w-content.split-h {
     top: calc(var(--mt, 50px) + 16px);
+    right: 10px;
     max-height: calc(100vh - var(--mt, 50px) - 46px);
   }
   body:not(.is-iframe):not(.sidebar-collapse) .main-sidebar {

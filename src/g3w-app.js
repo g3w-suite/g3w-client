@@ -1926,6 +1926,7 @@ export default new (class GUI extends Emitter {
     const h_split  = 'h' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
     const v_split  = 'v' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
     const is_full  = 100 === ApplicationState.contentsdata.at(-1)?.options?.perc || (h_split ? panel.width_100 : panel.height_100);
+    const panel_gap = window.innerWidth >= 1000 && !document.body.classList.contains('is-iframe') ? 10 : 0;
 
     // percentage of secondary view (content)
     const scale    = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
@@ -1939,19 +1940,19 @@ export default new (class GUI extends Emitter {
 
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar_width : 0) : W),
+      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar_width + panel_gap : 0) : W),
       height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight : 0) : H - footer.offsetHeight) } 
     );
 
     // resize floating elements (sidebars, navbar, footer)
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
-    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width                        : 0}px`);
+    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + panel_gap            : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
     document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar_width                                               : 0}px`);
 
     // map controls layout vars (decoupled from map view padding vars)
     const controls_top       = 5;
-    const controls_right     = (h_split && !content.hidden ? ApplicationState.content.sizes.width : 0) + 5;
+    const controls_right     = (h_split && !content.hidden ? ApplicationState.content.sizes.width + panel_gap : 0) + 5;
     const controls_bottom    = v_split ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight;
     const controls_maxheight = Math.max(H - controls_top - controls_bottom, 0);
 
