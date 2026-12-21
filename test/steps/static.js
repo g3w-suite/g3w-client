@@ -383,7 +383,7 @@ Then('the desktop logo and project titles are clearly displayed', async function
       };
     });
     assert.ok(result.logo.width >= 140, JSON.stringify(result));
-    assert.ok(result.titleSize >= 16 && result.subtitleSize >= 14, JSON.stringify(result));
+    assert.ok(result.titleSize >= 18 && result.subtitleSize >= 16, JSON.stringify(result));
     assert.ok(result.title.bottom <= result.subtitle.top, JSON.stringify(result));
     assert.ok(result.title.top >= result.group.top && result.subtitle.bottom <= result.group.bottom, JSON.stringify(result));
     assert.ok(result.group.right <= result.navigation.left, JSON.stringify(result));

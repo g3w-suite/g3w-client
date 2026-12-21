@@ -1588,8 +1588,8 @@ dialog:not(.map-themes-dialog) > form :is(input, select, button):focus-visible {
     background: var(--skin-color);
     box-shadow: 0 2px 8px rgb(20 35 45 / 18%);
   }
-  .project_title .h2 { font-size: 1.6rem; line-height: 1.2; }
-  .project_title h1  { font-size: 1.4rem; line-height: 1.2; }
+  .project_title .h2 { font-size: 1.8rem; line-height: 1.05; }
+  .project_title h1  { font-size: 1.6rem; line-height: 1.1; }
   body:not(.is-iframe) .sidebar-controls {
     top: calc(var(--mt, 50px) + 10px);
   }
