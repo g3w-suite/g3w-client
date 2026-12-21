@@ -7,6 +7,10 @@ Feature: Offline production application
   Scenario: A configured project starts the complete application offline
     Then the production application displays its project catalog and a ready map
 
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Desktop sidebar aligns with the floating header
+    Then the sidebar offset is included in the map layout
+
   @ows-method @covers:src/index.prod.js @covers:src/g3w-layer.js @covers:src/g3w-app.js
   Scenario Outline: Map and coordinate queries use the configured OWS method
     Then map requests and a coordinate query use "<method>"

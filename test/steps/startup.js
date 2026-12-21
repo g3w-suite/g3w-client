@@ -193,6 +193,39 @@ After({ tags: '@application-bootstrap' }, async function () {
     'production startup must not hide failed requests or source errors');
 });
 
+Then('the sidebar offset is included in the map layout', async function () {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => g3w.app.showSidebar());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => g3w.app.resize());
+  let bounds = await page.evaluate(() => ({
+    sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+    header: document.querySelector('.navbar').getBoundingClientRect().toJSON(),
+    control: document.querySelector('.sidebar-controls').getBoundingClientRect().toJSON(),
+    margin: parseFloat(document.body.style.getPropertyValue('--ml')),
+  }));
+  assert.equal(bounds.sidebar.left, bounds.header.left);
+  assert.equal(bounds.margin, bounds.sidebar.right);
+  assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));
+
+  await page.evaluate(() => g3w.app.hideSidebar());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => g3w.app.resize());
+  assert.equal(await page.evaluate(() => parseFloat(document.body.style.getPropertyValue('--ml'))), 0);
+
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.evaluate(() => g3w.app.showSidebar());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => g3w.app.resize());
+  bounds = await page.evaluate(() => ({
+    sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+    margin: parseFloat(document.body.style.getPropertyValue('--ml')),
+  }));
+  assert.equal(bounds.sidebar.left, 0);
+  assert.equal(bounds.margin, bounds.sidebar.right);
+});
+
 Then('the production application displays its project catalog and a ready map', async function () {
   const result = await this.corePage.evaluate(async () => {
     await g3w.app.isReady();

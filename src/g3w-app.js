@@ -1916,6 +1916,7 @@ export default new (class GUI extends Emitter {
     const contents = document.querySelector('#contents');
     const sidebar  = document.querySelector('.main-sidebar');
     const footer   = document.querySelector('#map_footer');
+    const sidebar_width = sidebar.offsetWidth ? sidebar.offsetLeft + sidebar.offsetWidth : 0;
 
     const W        = app.getBoundingClientRect().width;
     const H        = window.innerHeight - navbar.offsetHeight;
@@ -1938,7 +1939,7 @@ export default new (class GUI extends Emitter {
 
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar.offsetWidth : 0) : W),
+      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar_width : 0) : W),
       height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight : 0) : H - footer.offsetHeight) } 
     );
 
@@ -1946,7 +1947,7 @@ export default new (class GUI extends Emitter {
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
     document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width                        : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
-    document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar.offsetWidth                                         : 0}px`);
+    document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar_width                                               : 0}px`);
 
     // map controls layout vars (decoupled from map view padding vars)
     const controls_top       = 5;

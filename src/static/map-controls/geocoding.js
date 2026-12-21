@@ -665,6 +665,13 @@ document.head.insertAdjacentHTML(
   @media (max-height: 600px) {
     .ol-geocoder { margin-left: 5px !important; }
   }
+  @media (min-width: 1000px) {
+    body:not(.is-iframe) .ol-geocoder {
+      position: absolute;
+      top: calc(var(--mt, 50px) + 10px);
+      margin-left: calc(var(--ml, 0px) + 58px) !important;
+    }
+  }
 </style>
 `
 );
