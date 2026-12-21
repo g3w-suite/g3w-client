@@ -856,7 +856,9 @@ Then('the production add-layer dialog preserves duplicate CSV headers and allows
   const wkt = page.locator('#g3w-select-wkt-field');
   assert.equal(await wkt.inputValue(), 'WKT');
   await wkt.selectOption({ label: '---' });
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.ol_layer !== null);
   assert.equal(await wkt.count(), 1);
+  assert.equal(await wkt.inputValue(), '');
   assert.equal(await page.locator('#g3w-select-x-field').inputValue(), 'x');
   await submitLayer(page, name);
   const result = await page.evaluate(name => {
