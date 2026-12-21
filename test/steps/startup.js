@@ -683,13 +683,71 @@ async function uploadLayer(page, name, data) {
     name, mimeType: 'application/octet-stream',
     buffer: Buffer.isBuffer(data) ? data : Buffer.from(data),
   });
-  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.olLayer !== null);
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.ol_layer !== null);
 }
 
 async function submitLayer(page, name) {
   await page.locator('#modal-addlayer menu .btn-success').click();
   await page.waitForFunction(name => g3w.app.getLayerByName(name) && !document.querySelector('#modal-addlayer').open, name);
 }
+
+Then('the map drop area opens the file dialog for a dropped CSV', async function () {
+  const page = this.corePage;
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => !document.querySelector('#map .drop-area').hidden);
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const child = target.querySelector('.drop-area-panel');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    child.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: data }));
+    child.dispatchEvent(new DragEvent('dragleave', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => !document.querySelector('#map .drop-area').hidden);
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('dragleave', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => document.querySelector('#map .drop-area').hidden);
+
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['x,y,name\n10,20,Station'], 'dropped.csv', { type: 'text/csv' }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer')?.open);
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.file_type === 'csv');
+  const result = await page.evaluate(async () => {
+    const vm = document.querySelector('#modal-addlayer').__vue__;
+    await vm.fetchWMS('http://invalid.test');
+    return {
+      type: document.querySelector('#add-layer-type').value,
+      name: vm.layer_name,
+      wmsBlocked: 'file' === vm.layer_type && '' === vm.error_message,
+    };
+  });
+  assert.equal(result.type, 'file');
+  assert.equal(result.name, 'dropped.csv');
+  assert.equal(result.wmsBlocked, true);
+
+  await page.evaluate(() => document.querySelector('#modal-addlayer').__vue__.close());
+  await page.evaluate(() => {
+    const target = document.querySelector('#map');
+    const data = new DataTransfer();
+    data.items.add(new File(['unsupported'], 'notes.txt', { type: 'text/plain' }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('#modal-addlayer').evaluate(dialog => dialog.open), false);
+});
 
 Then('external catalog group controls react to imported layers and remove them together', async function () {
   const page = this.corePage;
@@ -773,6 +831,72 @@ Then('the production add-layer dialog imports valid CSV rows and reports invalid
   assert.deepEqual(result, [
     { name: 'Main, station', coordinates: [10, 20] }, { name: 'Depot', coordinates: [40, 50] },
   ]);
+});
+
+Then('the production add-layer dialog preserves duplicate CSV headers and allows clearing WKT', async function () {
+  const page = this.corePage;
+  const name = 'duplicate-headers.csv';
+  await openLayerDialog(page, 'file');
+  await uploadLayer(page, name, 'id,id,WKT,x,y\nfirst,second,POINT (10 20),10,20');
+  const wkt = page.locator('#g3w-select-wkt-field');
+  assert.equal(await wkt.inputValue(), 'WKT');
+  await wkt.selectOption({ label: '---' });
+  assert.equal(await wkt.count(), 1);
+  assert.equal(await page.locator('#g3w-select-x-field').inputValue(), 'x');
+  await submitLayer(page, name);
+  const result = await page.evaluate(name => {
+    const feature = g3w.app.getLayerByName(name).getSource().getFeatures()[0];
+    return {
+      first: feature.get('id'),
+      second: feature.get('id_2'),
+      coordinates: feature.getGeometry().getCoordinates(),
+    };
+  }, name);
+  assert.deepEqual(result, {
+    first: 'first',
+    second: 'second',
+    coordinates: [10, 20],
+  });
+});
+
+Then('the production add-layer dialog imports a geometryless CSV as an alphanumeric table', async function () {
+  const page = this.corePage;
+  const name = 'Sommarioni_Forgaria.csv';
+  const csv = [
+    'Mappale;Map_Real;Possessore;Toponimo;Qualita;Superficie_mq;Note',
+    '1;1;Costa Antonio qm Giovanni Maria Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Ronco;390;',
+    '2;2;Lenarduzzi Pietro qm Giovanni Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Ronco;1.150;',
+    '3;3;Lenarduzzi Simone qm Giovanni Livellario di Savorgnano Antonio qm Carlo;Bearzo sotto Case;Orto;660;',
+  ].join('\n');
+  await openLayerDialog(page, 'file');
+  await uploadLayer(page, name, csv);
+  assert.equal(await page.locator('#g3w-select-separator').inputValue(), ';');
+  await page.waitForFunction(() => document.querySelector('#modal-addlayer').__vue__.ol_layer !== null);
+  assert.equal(await page.locator('#projection-layer').count(), 0);
+  await submitLayer(page, name);
+  const result = await page.evaluate(name => {
+    const layer = g3w.app.getLayerByName(name);
+    const catalogLayer = g3w.state.catalog.external.vector.find(entry => entry.name === name);
+    return {
+      geolayer: catalogLayer?.geolayer,
+      geometryType: catalogLayer?.geometryType,
+      queryable: catalogLayer?.isQueryable?.(),
+      features: layer.getSource().getFeatures().map(feature => ({
+        geometry: feature.getGeometry(),
+        properties: feature.getProperties(),
+      })),
+    };
+  }, name);
+  assert.equal(typeof result.geolayer, 'boolean');
+  assert.equal(result.geolayer, false);
+  assert.equal(result.geometryType, 'NoGeometry');
+  assert.equal(result.queryable, false);
+  assert.equal(result.features.length, 3);
+  assert.ok(result.features.every(feature => feature.geometry === undefined));
+  assert.deepEqual(Object.keys(result.features[0].properties), [
+    'Mappale', 'Map_Real', 'Possessore', 'Toponimo', 'Qualita', 'Superficie_mq', 'Note',
+  ]);
+  assert.equal(result.features[0].properties.Toponimo, 'Bearzo sotto Case');
 });
 
 Then('the production add-layer dialog imports a local KMZ archive', async function () {
