@@ -1508,7 +1508,7 @@ body.is-mobile .tree-item input[type="checkbox"]    { accent-color: var(--skin-c
 .search-dialog .g3w-search-form label   { color: #263238; }
 .search-dialog .g3w-search-form label .skin-color { color: #176b83; }
 button.dialog-close-button,
-.map-themes-header button.dialog-close-button { display: inline-grid; flex: 0 0 44px; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #cbd7da; border-radius: 50%; background: #fff; color: #263238; font: inherit; font-size: 1.6rem; line-height: 1; }
+.map-themes-header button.dialog-close-button { display: inline-grid; flex: 0 0 44px; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #cbd7da; border-radius: 12px; background: #fff; color: #263238; font: inherit; font-size: 1.6rem; line-height: 1; }
 button.dialog-close-button:hover,
 .map-themes-header button.dialog-close-button:hover { border-color: #7b9299; background: #e8f0f1; }
 button.dialog-close-button[hidden]      { display: none; }
