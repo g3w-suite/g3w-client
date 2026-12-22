@@ -7,16 +7,23 @@ on:
   push:
     branches:
       - '**'
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-and-test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
 
@@ -67,3 +74,45 @@ jobs:
             exit 1
           fi
           npm test
+
+  codespace-preview:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Add or update Codespace link
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- g3w-client-pr-codespace -->';
+            const pr = context.payload.pull_request;
+            const repository = pr.head.repo?.full_name;
+            if (!repository) return core.warning('The pull request head repository is unavailable.');
+
+            const url = `https://codespaces.new/${repository}?ref=${encodeURIComponent(pr.head.ref)}`;
+            const body = `${marker}
+            ## Preview the pull request
+
+            1. [Create a Codespace for \`${pr.head.ref}\`](${url}).
+            2. Wait for dependencies and the port 3000 preview to open.
+            3. Append the project path from https://dev.g3wsuite.it to the preview URL.
+
+            The preview uses this branch's client with projects, APIs, authentication, and data proxied to dev.g3wsuite.it.
+
+            > After new commits, update or recreate an existing Codespace.`;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number: pr.number,
+              per_page: 100
+            });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker)
+            );
+            const parameters = existing
+              ? { ...context.repo, comment_id: existing.id, body }
+              : { ...context.repo, issue_number: pr.number, body };
+
+            await github.rest.issues[existing ? 'updateComment' : 'createComment'](parameters);

@@ -466,7 +466,21 @@ async function start_proxy_server() {
     ];
 
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url, `http://${req.headers.host}`);
+      let localOrigin, url;
+      try {
+        const forwardedHost  = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+        const forwardedProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+        const origin         = new URL(`${forwardedProto}://${forwardedHost}`);
+        if (!['http:', 'https:'].includes(origin.protocol) || origin.host.toLowerCase() !== forwardedHost.toLowerCase()) {
+          throw new Error('Invalid forwarded origin');
+        }
+        localOrigin = origin.origin;
+        url = new URL(req.url, localOrigin);
+      } catch {
+        res.writeHead(400);
+        res.end('Bad Request');
+        return;
+      }
       const plugin = plugins.find(({ name }) => {
         const pluginPath = `/static/${name}`;
         return url.pathname === pluginPath || url.pathname.startsWith(`${pluginPath}/`);
@@ -492,7 +506,9 @@ async function start_proxy_server() {
       console.log(false, '→', `${SERVER_URL.origin.replace(/\/$/g, '')}${url.pathname}`);
       // Match the upstream protocol so the proxy can serve either HTTP or HTTPS targets.
       const transport = SERVER_URL.protocol === 'https:' ? https : http;
-      const referer   = URL.canParse(req.headers.referer) && new URL(req.headers.referer);
+      const origin        = URL.canParse(req.headers.origin)  && new URL(req.headers.origin).origin;
+      const referer       = URL.canParse(req.headers.referer) && new URL(req.headers.referer);
+      const isLocalOrigin = value => localOrigin === value || 'http://localhost:3000' === value;
       const proxy     = transport.request({
         protocol: SERVER_URL.protocol,
         hostname: SERVER_URL.hostname,
@@ -501,8 +517,8 @@ async function start_proxy_server() {
         method:   req.method,
         headers: {
           ...req.headers,
-          ...('http://localhost:3000' === req.headers.origin && { origin: SERVER_URL.origin }),
-          ...('http://localhost:3000' === referer?.origin    && { referer: SERVER_URL.origin + referer.pathname + referer.search }),
+          ...(isLocalOrigin(origin)          && { origin: SERVER_URL.origin }),
+          ...(isLocalOrigin(referer?.origin) && { referer: SERVER_URL.origin + referer.pathname + referer.search }),
           host:              SERVER_URL.host,
           'accept-encoding': 'identity'
         },
@@ -514,7 +530,7 @@ async function start_proxy_server() {
           const redirect = headers.location && new URL(headers.location, SERVER_URL);
         // Leave redirects to other hosts untouched.
         if (redirect && redirect.origin === SERVER_URL.origin) {
-          headers.location = 'http://localhost:3000' + redirect.pathname + redirect.search + redirect.hash;
+          headers.location = localOrigin + redirect.pathname + redirect.search + redirect.hash;
         }
         // Remove upstream cookie domains so the browser accepts cookies for localhost.
         if (headers['set-cookie']) {
@@ -553,7 +569,7 @@ async function start_proxy_server() {
             if (decompress) {
               body = decompress(body);
             };
-            body = Buffer.from(body.toString().replaceAll(SERVER_URL.origin, 'http://localhost:3000'));
+            body = Buffer.from(body.toString().replaceAll(SERVER_URL.origin, localOrigin));
             // Restore compression after rewriting so response headers remain accurate.
             if (compress) {
               body = compress(body);
