@@ -1936,6 +1936,9 @@ export default new (class GUI extends Emitter {
       ? document.querySelector('.sidebar-controls').offsetWidth + (panel_gap ? 10 : 5)
       : 0;
     const full_left = sidebar_width + ((is_full || v_split) ? controls_left : 0);
+    const content_right = window.innerWidth > 767
+      ? (document.querySelector('.g3w-map-controls.rv')?.offsetWidth || 50) + panel_gap + 5
+      : panel_gap;
 
     ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
 
@@ -1944,21 +1947,22 @@ export default new (class GUI extends Emitter {
 
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? full_left + panel_gap : 0) : W),
+      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? full_left + content_right : 0) : W),
       height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight + panel_gap : 0) : H - footer.offsetHeight) }
     );
 
     // resize floating elements (sidebars, navbar, footer)
     document.body.style.setProperty('--content-left', `${full_left}px`);
+    document.body.style.setProperty('--content-right', `${content_right}px`);
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
-    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + panel_gap            : 0}px`);
+    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + content_right         : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
     document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar_width                                               : 0}px`);
 
     // map controls layout vars (decoupled from map view padding vars)
     const controls_top       = 5;
-    const controls_right     = (h_split && !content.hidden ? ApplicationState.content.sizes.width + panel_gap : 0) + 5;
-    const controls_bottom    = v_split ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight;
+    const controls_right     = 5;
+    const controls_bottom    = footer.offsetHeight;
     const controls_maxheight = Math.max(H - controls_top - controls_bottom, 0);
 
     document.body.style.setProperty('--g3w-controls-top', `${controls_top}px`);

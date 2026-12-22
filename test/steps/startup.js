@@ -241,9 +241,9 @@ Then('the right content margin is included in the map layout', async function ()
       controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
       padding: g3w.app.getMap().getView().padding[1],
     }));
-    assert.equal(bounds.panel.right, 1430, JSON.stringify(bounds));
+    assert.ok(bounds.panel.right < bounds.controls.left, JSON.stringify(bounds));
     assert.ok(bounds.panel.left >= bounds.sidebar.right, JSON.stringify(bounds));
-    assert.ok(bounds.controls.right <= bounds.panel.left, JSON.stringify(bounds));
+    assert.ok(bounds.controls.left > bounds.panel.right, JSON.stringify(bounds));
     assert.equal(bounds.padding, 1440 - bounds.panel.left, JSON.stringify(bounds));
   }
 });
@@ -273,16 +273,19 @@ Then('full-size content respects the desktop margins', async function () {
           header: document.querySelector('.navbar').getBoundingClientRect().toJSON(),
           sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
           controls: document.querySelector('.sidebar-controls').getBoundingClientRect().toJSON(),
+          rightControls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
           mapControls: [...document.querySelectorAll('.ol-geocoder, .g3w-map-controls, .g3w-map-controls-left-bottom')].map(element => getComputedStyle(element).visibility),
           footer: document.querySelector('#map_footer').getBoundingClientRect().toJSON(),
           padding: g3w.app.getMap().getView().padding,
         }));
-        assert.equal(bounds.panel.right, 1430, JSON.stringify(bounds));
+        assert.ok(bounds.panel.right < bounds.rightControls.left, JSON.stringify(bounds));
         assert.ok(bounds.panel.left >= bounds.controls.right + 5, JSON.stringify(bounds));
         if (sidebarOpen) assert.ok(bounds.panel.left > bounds.sidebar.right, JSON.stringify(bounds));
         assert.ok(bounds.panel.top >= bounds.header.bottom + (split === 'h' ? 10 : 4), JSON.stringify(bounds));
         assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
-        assert.ok(bounds.mapControls.length >= 3 && bounds.mapControls.every(visibility => visibility === (split === 'v' ? 'hidden' : 'visible')), JSON.stringify(bounds));
+        assert.ok(bounds.mapControls.length >= 3, JSON.stringify(bounds));
+        assert.equal(bounds.rightControls.left > bounds.panel.right, true, JSON.stringify(bounds));
+        assert.ok(bounds.rightControls.height > 50, JSON.stringify(bounds));
         assert.equal(bounds.padding[split === 'h' ? 1 : 2], split === 'h' ? 1440 - bounds.panel.left : height - bounds.panel.top, JSON.stringify(bounds));
       }
     }
