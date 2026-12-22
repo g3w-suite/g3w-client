@@ -297,6 +297,7 @@ Then('desktop search and the tools launcher stay clear of the header and sidebar
       });
       assert.ok(bounds.sidebar.top >= bounds.header.bottom, JSON.stringify(bounds));
       assert.ok(bounds.control.top >= bounds.header.bottom, JSON.stringify(bounds));
+      if (!sidebarWidth) assert.equal(bounds.control.left, bounds.header.left, JSON.stringify(bounds));
       if (sidebarWidth) {
         assert.equal(bounds.sidebar.left, bounds.header.left, JSON.stringify(bounds));
         assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));

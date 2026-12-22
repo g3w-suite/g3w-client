@@ -668,7 +668,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
     position: fixed;
     top: auto;
     bottom: 38px;
-    left: calc(var(--ml, 0px) + 5px);
+    left: calc(var(--ml, 0px) + 10px);
     z-index: 3;
     display: flex;
     align-items: flex-start;
@@ -679,7 +679,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
   .sidebar-controls-launcher button { border-radius: 50%; }
   .sidebar-control-list[popover] {
     position: fixed;
-    inset: auto auto 90px calc(var(--ml, 0px) + 5px);
+    inset: auto auto 90px calc(var(--ml, 0px) + 10px);
     width: min(280px, calc(100vw - var(--ml, 0px) - 10px));
     max-height: calc(100vh - 110px);
     margin: 0;
