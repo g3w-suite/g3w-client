@@ -1554,6 +1554,7 @@ dialog:not(.map-themes-dialog) > form :is(input, select, button):focus-visible {
 .project_title > *                     { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; letter-spacing: 0; }
 .project_title .h2                     { font-size: 2rem; font-weight: 700; line-height: 1.05; }
 .project_title h1                      { font-size: 1.6rem; font-weight: 500; line-height: 1.1; padding: 0; }
+body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) .ol-geocoder { visibility: hidden; }
 @media (min-width: 1000px) {
   body:not(.is-iframe) .g3w-map-controls-left-bottom { bottom: 38px; }
   body:not(.is-iframe) .ol-scale-line { bottom: 35px; }
@@ -1601,6 +1602,16 @@ dialog:not(.map-themes-dialog) > form :is(input, select, button):focus-visible {
   body:not(.is-iframe) .g3w-content.split-h {
     top: calc(var(--mt, 50px) + 16px);
     right: 10px;
+    max-height: calc(100vh - var(--mt, 50px) - 46px);
+  }
+  body:not(.is-iframe) .g3w-content.split-v.full-size {
+    left: var(--content-left);
+    right: 10px;
+  }
+  body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) :is(.g3w-map-controls, .g3w-map-controls-left-bottom) {
+    visibility: hidden;
+  }
+  body:not(.is-iframe):has(.g3w-content.full-size) .sidebar-control-list {
     max-height: calc(100vh - var(--mt, 50px) - 46px);
   }
   body:not(.is-iframe):not(.sidebar-collapse) .main-sidebar {

@@ -1932,6 +1932,7 @@ export default new (class GUI extends Emitter {
     const scale    = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
 
     contents.parentElement.classList.toggle('full-size', is_full);
+    const full_left = sidebar_width + (is_full && panel_gap ? document.querySelector('.sidebar-controls').offsetWidth + 10 : 0);
 
     ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
 
@@ -1940,11 +1941,12 @@ export default new (class GUI extends Emitter {
 
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar_width + panel_gap : 0) : W),
-      height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight : 0) : H - footer.offsetHeight) } 
+      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? full_left + panel_gap : 0) : W),
+      height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight + panel_gap : 0) : H - footer.offsetHeight) }
     );
 
     // resize floating elements (sidebars, navbar, footer)
+    document.body.style.setProperty('--content-left', `${full_left}px`);
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
     document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + panel_gap            : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);

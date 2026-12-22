@@ -15,6 +15,10 @@ Feature: Offline production application
   Scenario: Desktop content panel leaves a right margin without covering map controls
     Then the right content margin is included in the map layout
 
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Full-size content clears the header and sidebar controls in both orientations
+    Then full-size content respects the desktop margins
+
   @ows-method @covers:src/index.prod.js @covers:src/g3w-layer.js @covers:src/g3w-app.js
   Scenario Outline: Map and coordinate queries use the configured OWS method
     Then map requests and a coordinate query use "<method>"

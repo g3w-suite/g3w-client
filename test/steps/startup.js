@@ -248,6 +248,51 @@ Then('the right content margin is included in the map layout', async function ()
   }
 });
 
+Then('full-size content respects the desktop margins', async function () {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openContent(page, ['Results']);
+  await page.evaluate(() => document.querySelector('#map').insertAdjacentHTML('beforeend', '<div class="ol-geocoder"><input type="search"></div>'));
+  for (const height of [900, 550]) {
+    await page.setViewportSize({ width: 1440, height });
+    for (const sidebarOpen of [false, true]) {
+      await page.evaluate(open => open ? g3w.app.showSidebar() : g3w.app.hideSidebar(), sidebarOpen);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => g3w.app.resize());
+      for (const split of ['h', 'v']) {
+        await page.evaluate(async split => {
+          g3w.state.split = split;
+          g3w.state.contentsdata.at(-1).options.split = split;
+          g3w.state.layout.app.rightpanel.width_100 = true;
+          g3w.state.layout.app.rightpanel.height_100 = true;
+          await g3w.app.resize();
+        }, split);
+        await page.waitForTimeout(400);
+        const bounds = await page.evaluate(() => ({
+          panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
+          header: document.querySelector('.navbar').getBoundingClientRect().toJSON(),
+          sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+          controls: document.querySelector('.sidebar-controls').getBoundingClientRect().toJSON(),
+          mapControls: [...document.querySelectorAll('.ol-geocoder, .g3w-map-controls, .g3w-map-controls-left-bottom')].map(element => getComputedStyle(element).visibility),
+          footer: document.querySelector('#map_footer').getBoundingClientRect().toJSON(),
+          padding: g3w.app.getMap().getView().padding,
+        }));
+        assert.equal(bounds.panel.right, 1430, JSON.stringify(bounds));
+        assert.ok(bounds.panel.left >= bounds.controls.right + 5, JSON.stringify(bounds));
+        if (sidebarOpen) assert.ok(bounds.panel.left > bounds.sidebar.right, JSON.stringify(bounds));
+        assert.ok(bounds.panel.top >= bounds.header.bottom + (split === 'h' ? 10 : 4), JSON.stringify(bounds));
+        assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
+        assert.ok(bounds.mapControls.length >= 3 && bounds.mapControls.every(visibility => visibility === (split === 'v' ? 'hidden' : 'visible')), JSON.stringify(bounds));
+        assert.equal(bounds.padding[split === 'h' ? 1 : 2], split === 'h' ? 1440 - bounds.panel.left : height - bounds.panel.top, JSON.stringify(bounds));
+      }
+    }
+  }
+  await page.evaluate(() => g3w.app.hideSidebar());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => g3w.app.resize());
+  assert.equal(await page.locator('.ol-geocoder').evaluate(element => getComputedStyle(element).visibility), 'hidden');
+});
+
 Then('the production application displays its project catalog and a ready map', async function () {
   const result = await this.corePage.evaluate(async () => {
     await g3w.app.isReady();
