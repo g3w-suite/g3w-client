@@ -1585,11 +1585,10 @@ dialog:not(.map-themes-dialog) > form :is(input, select, button):focus-visible {
 .map-theme-add:focus-visible,
 .map-theme-action:focus-visible,
 .map-theme-choice input:focus-visible  { outline: 2px solid #245b67; outline-offset: 3px; }
-.project_title                         { display: flex; flex: 1 1 0%; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; height: 100%; color: #fff; padding: 4px 12px; overflow: hidden; }
+.project_title                         { anchor-name: --g3w-project-title; display: flex; flex: 1 1 0%; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; height: 100%; color: #fff; padding: 4px 12px; overflow: hidden; }
 .project_title > *                     { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; letter-spacing: 0; }
 .project_title .h2                     { font-size: 2rem; font-weight: 700; line-height: 1.05; }
 .project_title h1                      { font-size: 1.6rem; font-weight: 500; line-height: 1.1; padding: 0; }
-body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) .ol-geocoder { visibility: hidden; }
 @media (min-width: 1000px) {
   body:not(.is-iframe) .g3w-map-controls-left-bottom { bottom: 38px; }
   body:not(.is-iframe) .ol-scale-line { bottom: 35px; }

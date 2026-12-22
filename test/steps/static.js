@@ -289,6 +289,7 @@ Then('desktop search and the tools launcher stay clear of the header and sidebar
         return {
           header: rect('.navbar'),
           sidebar: rect('.main-sidebar'),
+          title: rect('.project_title'),
           control: rect('.sidebar-controls-launcher button'),
           search: rect('.ol-geocoder form'),
           zoom: rect('.g3w-map-controls button'),
@@ -300,9 +301,9 @@ Then('desktop search and the tools launcher stay clear of the header and sidebar
         assert.equal(bounds.sidebar.left, bounds.header.left, JSON.stringify(bounds));
         assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));
       }
-      assert.ok(bounds.search.top >= bounds.header.bottom, JSON.stringify(bounds));
+      assert.equal(bounds.search.top, bounds.title.top, JSON.stringify(bounds));
       assert.ok(bounds.search.bottom < bounds.control.top, JSON.stringify(bounds));
-      assert.ok(Math.abs(bounds.search.left - bounds.control.left) <= 3, JSON.stringify(bounds));
+      assert.ok(bounds.search.left >= bounds.title.right + 9, JSON.stringify(bounds));
       assert.ok(bounds.zoom.top >= bounds.header.bottom, JSON.stringify(bounds));
       await this.page.locator('.ol-geocoder input').click();
       assert.ok(await this.page.locator('.ol-geocoder input').evaluate(element => document.activeElement === element));

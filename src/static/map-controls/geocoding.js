@@ -666,8 +666,11 @@ document.head.insertAdjacentHTML(
   }
   @media (min-width: 1000px) {
     body:not(.is-iframe) .ol-geocoder {
-      position: absolute;
-      top: calc(var(--mt, 50px) + 10px);
+      position: fixed;
+      inset: auto;
+      top: anchor(--g3w-project-title top);
+      left: calc(anchor(--g3w-project-title right) + 10px);
+      margin: 0 !important;
     }
   }
 </style>
