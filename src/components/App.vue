@@ -246,7 +246,7 @@
         <div
           v-for="item in sidebarControls"
           :key="item.id"
-          class="ol-control"
+          class="sidebar-control-item"
         >
           <button
             type="button"
