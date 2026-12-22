@@ -709,6 +709,9 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
   .sidebar-control-list[popover] .ol-control button i { width: 24px; text-align: center; }
   .g3w-map-controls-left-bottom { padding-left: 55px; }
   .sidebar-plugin-loading {
+    position: absolute;
+    left: 0;
+    bottom: 50px;
     display: flex;
     flex: 0 0 44px;
     flex-direction: column;

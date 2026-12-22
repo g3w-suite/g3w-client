@@ -105,7 +105,7 @@ class GeocodingControl extends ol.control.Control {
               <input  type = "search" autocomplete = "off" style = "font-weight: bold;" placeholder = "${_('Search')}" />
               <button type = "reset"                         data-i18n-title = "Reset search"    data-placement = "bottom"                                 hidden><i class = "fas fa-times" aria-hidden = "true"></i></button>
               <button type = "submit" value="search"         data-i18n-title = "Submit search"   data-placement = "bottom" class = "btn fas fa-search"></button>
-              <button type = "submit" value="trash"          data-i18n-title = "Clear selection" data-placement = "bottom" class = "btn fas fa-trash"     hidden style = "color:red;"></button>
+              <button type = "submit" value="trash"          data-i18n-title = "Clear selection" data-placement = "bottom" class = "btn fas fa-trash"     hidden></button>
               <button type = "submit" value="toggle-layer"   data-i18n-title = "Toggle layer"    data-placement = "bottom" class = "btn far fa-eye-slash" hidden></button>
               <button type = "submit" value="toggle-sidebar" data-i18n-title = "Toggle sidebar"  data-placement = "bottom" class = "btn"                  hidden><code></code></button>
             </form>
@@ -450,7 +450,9 @@ class GeocodingControl extends ol.control.Control {
       searchButton.classList.remove("gcd-loading");
       searchButton.removeAttribute('aria-busy');
 
-      this.element.querySelector('ul').showPopover();
+      const results = this.element.querySelector('ul');
+      results.style.width = `${this.element.querySelector('form').getBoundingClientRect().width}px`;
+      results.showPopover();
     }
 
     this.#query.loading = false;
@@ -612,7 +614,7 @@ document.head.insertAdjacentHTML(
     body.sidebar-open .ol-geocoder,
     body.is-iframe:not(.sidebar-mini).sidebar-collapse .ol-geocoder    { margin-left: calc(var(--ml) + 40px) !important; }
   }
-  .ol-geocoder > ul                                                    { max-height: 400px; overflow-x: hidden; overflow-y: auto; transition: max-height 300ms ease-in; padding: 0; margin: unset; inset: unset; background: #fff; border: 1px solid #d7dde0; border-radius: 12px; width: min(100%, calc(100vw - 16px)); min-width: 0; box-shadow: 0 8px 24px rgb(20 35 45 / 18%); }
+  .ol-geocoder > ul                                                    { box-sizing: border-box; max-height: 400px; overflow-x: hidden; overflow-y: auto; transition: max-height 300ms ease-in; padding: 0; margin: unset; inset: unset; background: #fff; border: 1px solid #d7dde0; border-radius: 12px; min-width: 0; box-shadow: 0 8px 24px rgb(20 35 45 / 18%); }
   .ol-geocoder > ul:not([style*="left"])                               { position-anchor: --ol-geocoder-form; position-area: bottom; }
   .ol-geocoder > ul > li                                               { width: 100%; overflow: hidden; min-height: 40px; padding: 10px 12px; border-bottom: 1px solid #e2e8ea; }
   .ol-geocoder > ul > li:hover                                         { background-color: #f2f6f7; }
@@ -620,9 +622,9 @@ document.head.insertAdjacentHTML(
   .ol-geocoder li:not(.skin-background-color, [hidden])                { display: flex; align-items: center; gap: 10px; }
   .ol-geocoder li.gcd-icon-road :is(.gcd-name, .gcd-type, .gcd-icon),
   .ol-geocoder li.gcd-icon-poi :is(.gcd-road, .gcd-city, .gcd-country) { display: none; }
-  .ol-geocoder .btn                                                    { border-radius: 0 !important; color: #FFF; border-left: 1px solid rgb(255 255 255 / 30%); }
-  .ol-geocoder button[value="search"]                                 { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; align-self: center; padding: 0; border-radius: 0 11px 11px 0 !important; font-size: 20px; }
-  .ol-geocoder input[type="search"]                                    { border: 0; width: 100%; height: 100%;  text-indent: 6px; }
+  .ol-geocoder .btn                                                    { flex: 0 0 44px; display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; align-self: center; padding: 0; border-radius: 0 !important; color: #FFF; border-left: 1px solid rgb(255 255 255 / 30%); font-size: 20px; }
+  .ol-geocoder .btn:not([hidden]):not(:has(~ .btn:not([hidden])))     { border-radius: 0 11px 11px 0 !important; }
+  .ol-geocoder input[type="search"]                                    { border: 0; width: 100%; min-width: 0; height: 100%;  text-indent: 6px; }
   .ol-geocoder button[type="reset"]:not([hidden])                      { flex: 0 0 34px; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 5px; padding: 0; border: 1px solid #d6dfe1; border-radius: 50%; background: #f4f7f7; color: #46585e; font-size: 14px; line-height: 1; cursor: pointer; }
   .ol-geocoder button[type="reset"]:hover                              { border-color: #aebdc2; background: #e8eff0; color: #263238; }
   .ol-geocoder button[type="reset"]:focus-visible                      { outline: 2px solid var(--skin-focus); outline-offset: 2px; }

@@ -232,6 +232,16 @@ Then('geocoding lazy geometry recovers from a failed request and skips missing g
   assert.deepEqual(polygon.coordinate, polygon.expected);
   assert.equal(polygon.stroke, 'orange');
   assert.match(polygon.warnings[0], /Failed to fetch/);
+  const actionStyles = await this.corePage.locator('.ol-geocoder form .btn:not([hidden])').evaluateAll(buttons =>
+    buttons.map(button => {
+      const style = getComputedStyle(button);
+      return { width: button.getBoundingClientRect().width, radius: style.borderTopRightRadius };
+    })
+  );
+  assert.ok(actionStyles.length > 1, JSON.stringify(actionStyles));
+  assert.ok(actionStyles.every(button => 44 === button.width), JSON.stringify(actionStyles));
+  assert.equal(actionStyles.at(-1).radius, '11px');
+  assert.ok(actionStyles.slice(0, -1).every(button => '0px' === button.radius), JSON.stringify(actionStyles));
   const missingResponse = this.corePage.waitForResponse('**/geocoding/geometry/6');
   await this.corePage.locator('.ol-geocoder li.areas .gcd-name').filter({ hasText: 'Roma missing geometry' }).click();
   await (await missingResponse).finished();
@@ -267,6 +277,12 @@ Then('a saved search selected from geocoding runs its action and resets the sear
 
 Then('the geocoding popover can be dragged and dismissed without selecting a place', async function () {
   await search(this, 'Roma');
+  const widths = await this.corePage.evaluate(() => {
+    const form = geocoding.element.querySelector('form').getBoundingClientRect();
+    const results = geocoding.element.querySelector('ul').getBoundingClientRect();
+    return { form: form.width, results: results.width };
+  });
+  assert.ok(Math.abs(widths.results - widths.form) < 1, JSON.stringify(widths));
   const dragged = await this.corePage.evaluate(() => {
     const list = geocoding.element.querySelector('ul');
     const header = list.querySelector('li.skin-background-color');

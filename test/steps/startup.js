@@ -330,6 +330,13 @@ Then('the tools launcher opens and dismisses the existing sidebar actions', asyn
   assert.equal(await menu.isVisible(), false);
   const bounds = await launcher.boundingBox();
   assert.ok(bounds.y > 800 && bounds.x < 100, JSON.stringify(bounds));
+  await page.evaluate(() => g3w.state.plugins.push('fixture'));
+  const loading = page.locator('.sidebar-plugin-loading');
+  await loading.waitFor({ state: 'visible' });
+  const loadingBounds = await loading.boundingBox();
+  assert.ok(loadingBounds.y + loadingBounds.height < bounds.y, JSON.stringify({ bounds, loadingBounds }));
+  assert.ok(Math.abs(loadingBounds.x - bounds.x) < 5, JSON.stringify({ bounds, loadingBounds }));
+  await page.evaluate(() => g3w.state.plugins.splice(0));
   await launcher.press('Enter');
   assert.equal(await layers.isVisible(), true);
   assert.match(await layers.textContent(), /Layers/);
