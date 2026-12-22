@@ -666,21 +666,48 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 @media (min-width: 768px) {
   .sidebar-controls {
     position: fixed;
-    top: calc(var(--mt, 50px));
+    top: auto;
+    bottom: 38px;
     left: calc(var(--ml, 0px) + 5px);
     z-index: 3;
     display: flex;
     align-items: flex-start;
     pointer-events: none;
   }
-  .sidebar-controls.has-geocoding { flex-direction: column; }
-  .sidebar-control-list {
-    display: flex;
-    flex-flow: column wrap;
-    align-content: flex-start;
-    max-height: var(--g3w-controls-max-height, calc(100vh - 100px));
+  .sidebar-controls.has-geocoding { flex-direction: row; }
+  .sidebar-controls-launcher { position: relative; padding: 3px; pointer-events: auto; }
+  .sidebar-controls-launcher button { border-radius: 50%; }
+  .sidebar-control-list[popover] {
+    position: fixed;
+    inset: auto auto 90px calc(var(--ml, 0px) + 5px);
+    width: min(280px, calc(100vw - var(--ml, 0px) - 10px));
+    max-height: calc(100vh - 110px);
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid #d7e0e2;
+    border-radius: 12px;
+    background: var(--bgcolor);
+    box-shadow: 0 12px 32px rgb(20 35 45 / 24%);
+    pointer-events: auto;
   }
+  .sidebar-control-list[popover]:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+  .sidebar-control-list[popover]:not(:popover-open) { display: none; }
   .sidebar-control-list > .ol-control { position: relative; padding: 3px; pointer-events: auto; }
+  .sidebar-control-list[popover] .ol-control button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 1.4rem;
+    text-align: left;
+  }
+  .sidebar-control-list[popover] .ol-control button i { width: 24px; text-align: center; }
+  .g3w-map-controls-left-bottom { padding-left: 55px; }
   .sidebar-plugin-loading {
     display: flex;
     flex: 0 0 44px;
@@ -717,9 +744,11 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 }
 
 @media (max-height: 600px) {
-  .sidebar-controls.has-geocoding { top: calc(var(--mt, 50px) + 50px); }
-  .sidebar-controls               { bottom: 90px; }
-  .sidebar-control-list           { max-height: 100%; }
+  @media (max-width: 767px) {
+    .sidebar-controls.has-geocoding { top: calc(var(--mt, 50px) + 50px); }
+    .sidebar-controls               { bottom: 90px; }
+    .sidebar-control-list           { max-height: 100%; }
+  }
 }
 
 @keyframes plugin-loading-pulse {
@@ -1003,8 +1032,8 @@ ul.g3w-tools .tool:hover              { background-color: #374850; }
 .baselayer-list .baselayer-option span                                  { overflow: hidden; text-overflow: ellipsis; }
 .baselayer-list li.active .baselayer-option                             { border-color: var(--skin-color); background: color-mix(in srgb, var(--skin-color) 10%, #fff); color: var(--skin-color); }
 .baselayer-list li.active img                                           { box-shadow: 0 0 0 2px var(--skin-color); }
-:is(.sidebar-control-list .ol-control, .ol-overviewmap, .ol-zoom-history) button:not(.g3w-ol-toggled)         { background-color: var(--bgcolor); border-color: var(--bgcolor); color: #fff; }
-:is(.sidebar-control-list .ol-control, .ol-overviewmap, .ol-zoom-history) button:not(.g3w-ol-toggled)::before { filter: brightness(0) invert(1); }
+:is(.sidebar-controls-launcher, .sidebar-control-list .ol-control, .ol-overviewmap, .ol-zoom-history) button:not(.g3w-ol-toggled)         { background-color: var(--bgcolor); border-color: var(--bgcolor); color: #fff; }
+:is(.sidebar-controls-launcher, .sidebar-control-list .ol-control, .ol-overviewmap, .ol-zoom-history) button:not(.g3w-ol-toggled)::before { filter: brightness(0) invert(1); }
 
 
 .ol-box                                                                { border: 3px solid rgb(3, 169, 244); background-color: rgba(255, 255, 255, 0.50); }
@@ -1591,9 +1620,6 @@ body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) .ol-geoco
   }
   .project_title .h2 { font-size: 1.8rem; line-height: 1.05; }
   .project_title h1  { font-size: 1.6rem; line-height: 1.1; }
-  body:not(.is-iframe) .sidebar-controls {
-    top: calc(var(--mt, 50px) + 10px);
-  }
   body:not(.is-iframe) .main-sidebar {
     top: calc(var(--mt, 50px) + 10px);
     bottom: 30px;
@@ -1610,9 +1636,6 @@ body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) .ol-geoco
   }
   body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) :is(.g3w-map-controls, .g3w-map-controls-left-bottom) {
     visibility: hidden;
-  }
-  body:not(.is-iframe):has(.g3w-content.full-size) .sidebar-control-list {
-    max-height: calc(100vh - var(--mt, 50px) - 46px);
   }
   body:not(.is-iframe):not(.sidebar-collapse) .main-sidebar {
     left: 10px;

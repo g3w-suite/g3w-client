@@ -7,6 +7,10 @@ Feature: Offline production application
   Scenario: A configured project starts the complete application offline
     Then the production application displays its project catalog and a ready map
 
+  @covers:src/components/App.vue @covers:src/static/app.css
+  Scenario: Desktop tools open from a bottom launcher while mobile keeps its toolbar
+    Then the tools launcher opens and dismisses the existing sidebar actions
+
   @covers:src/g3w-app.js @covers:src/static/app.css
   Scenario: Desktop sidebar aligns with the floating header
     Then the sidebar offset is included in the map layout

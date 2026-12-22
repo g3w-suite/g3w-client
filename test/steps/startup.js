@@ -314,6 +314,40 @@ Then('the production application displays its project catalog and a ready map', 
   assert.equal(result.spinner, false);
 });
 
+async function clickSidebarControl(page, title) {
+  const launcher = page.locator('.sidebar-controls-launcher button');
+  if (await launcher.isVisible()) await launcher.click();
+  await page.locator(`.sidebar-control-list button[data-i18n-title="${title}"]`).click();
+}
+
+Then('the tools launcher opens and dismisses the existing sidebar actions', async function () {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.cookie-button').click();
+  const launcher = page.locator('.sidebar-controls-launcher button');
+  const menu = page.locator('#sidebar-control-menu');
+  const layers = menu.locator('button[data-i18n-title="Layers"]');
+  assert.equal(await menu.isVisible(), false);
+  const bounds = await launcher.boundingBox();
+  assert.ok(bounds.y > 800 && bounds.x < 100, JSON.stringify(bounds));
+  await launcher.press('Enter');
+  assert.equal(await layers.isVisible(), true);
+  assert.match(await layers.textContent(), /Layers/);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await launcher.evaluate(element => document.activeElement === element), true);
+  await launcher.click();
+  await layers.click();
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await page.evaluate(() => g3w.app.isSidebarVisible()), true);
+  await page.locator('.sidebar-section-actions .sidebar-close-button').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => !document.querySelector('.sidebar-controls-launcher'));
+  assert.equal(await launcher.count(), 0);
+  assert.equal(await layers.isVisible(), true);
+  assert.equal(await menu.getAttribute('popover'), null);
+});
+
 Then('map requests and a coordinate query use {string}', async function (method) {
   const requests = [];
   await this.corePage.route('**/ows/**', route => {
@@ -553,7 +587,7 @@ Then('the production project exposes its configuration and removes registered la
 Then('native catalog actions update layer visibility selection and map bounds', async function () {
   const page = this.corePage;
   await page.locator('.cookie-button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="Layers"]').click();
+  await clickSidebarControl(page, 'Layers');
   const node = title => page.locator('.tree-node-title').filter({ hasText: title }).locator('..');
   const visible = () => page.evaluate(() => g3w.state.project.getLayerById('roads').isVisible());
   const road = node('Road network');
@@ -643,7 +677,7 @@ Then('native content controls dock enlarge and drag the production panel', async
   await page.locator('.action-button-dock').click();
   assert.equal(await page.evaluate(() => g3w.state.split), 'h');
   await page.locator('.cookie-button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="Layers"]').click();
+  await clickSidebarControl(page, 'Layers');
   assert.equal(await page.evaluate(() => g3w.app.isSidebarVisible()), true);
   await page.locator('.sidebar-section-actions .sidebar-close-button').click();
   assert.equal(await page.evaluate(() => g3w.app.isSidebarVisible()), false);
@@ -662,7 +696,7 @@ Then('the production application reacts to browser offline and online events', a
 Then('a project theme radio lazily applies nested visibility and layer styles', async function () {
   const page = this.corePage;
   await page.locator('.cookie-button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="THEME"]').click();
+  await clickSidebarControl(page, 'THEME');
   await page.getByLabel('Quiet', { exact: true }).check();
   await page.waitForFunction(() => g3w.state.map_theme.theme === 'Quiet' &&
     !g3w.state.map_theme.change && g3w.state.project.getLayerById('roads').getCurrentStyle().name === 'night');
@@ -679,7 +713,7 @@ Then('a project theme radio lazily applies nested visibility and layer styles', 
 Then('an authenticated user creates updates and deletes a map theme through Vue controls', async function () {
   const page = this.corePage;
   await page.locator('.cookie-button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="THEME"]').click();
+  await clickSidebarControl(page, 'THEME');
   const add = page.locator('#g3w-themes-user button');
   await add.click();
   const dialog = page.locator('dialog').filter({ has: page.locator('#add-theme') });
@@ -695,12 +729,12 @@ Then('an authenticated user creates updates and deletes a map theme through Vue 
   const row = page.locator('#g3w-themes-user .map-theme-row').filter({ hasText: 'Personal view' });
   assert.equal(await row.locator('input').isChecked(), true);
   await page.locator('dialog[aria-labelledby="map-themes-title"] header button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="Layers"]').click();
+  await clickSidebarControl(page, 'Layers');
   const group = page.locator('.tree-node-title').filter({ hasText: 'Transport' }).locator('..');
   await group.locator(':scope > .tree-toggler').click();
   assert.equal(await page.evaluate(() => g3w.state.project.state.layerstree[0].nodes[0].expanded), false,
     'the catalog group must be collapsed before updating its saved theme');
-  await page.locator('.sidebar-controls button[data-i18n-title="THEME"]').click();
+  await clickSidebarControl(page, 'THEME');
   await Promise.all([
     page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/prjtheme/')),
     row.locator('.map-theme-action').first().click(),
@@ -761,7 +795,7 @@ Then('sidebar panel ownership reacts to nested panels and native back and close 
 Then('the legend panel shows only layers allowed by project configuration', async function () {
   const page = this.corePage;
   await page.locator('.cookie-button').click();
-  await page.locator('.sidebar-controls button[data-i18n-title="legend"]').click();
+  await clickSidebarControl(page, 'legend');
   await page.locator('#legend-panel').waitFor({ state: 'visible' });
   await page.waitForFunction(() => document.querySelector('#legend-panel img[src]'));
   const layers = await page.locator('#legend-panel img').evaluateAll(images =>
@@ -872,7 +906,7 @@ Then('external catalog group controls react to imported layers and remove them t
     }));
     await submitLayer(page, name);
   }
-  await page.locator('.sidebar-controls button[data-i18n-title="Layers"]').click();
+  await clickSidebarControl(page, 'Layers');
   const group = page.locator('#catalog > ul.tree-root').last().locator(':scope > li');
   const first = group.locator('.tree-node-title').filter({ hasText: 'first.geojson' });
   await group.locator(':scope > .tree-toggler').click();
@@ -925,7 +959,7 @@ Then('the production add-layer dialog imports styles and removes a GeoJSON layer
   assert.equal(result.color[3], 0.5);
   assert.notEqual(color, '#194d33');
   assert.match(result.catalog, /places.geojson/);
-  await page.locator('.sidebar-controls button[data-i18n-title="Layers"]').click();
+  await clickSidebarControl(page, 'Layers');
   await page.mouse.move(600, 500);
   const node = page.locator('.tree-node-title').filter({ hasText: 'places.geojson' }).locator('..');
   await node.locator(':scope > input[type="checkbox"]').click();

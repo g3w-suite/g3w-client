@@ -87,7 +87,7 @@ function showTooltip(e) {
   const element = ('focusin' === e.type ? e.target : document.elementFromPoint(e.clientX, e.clientY))?.closest('[data-i18n-title], [title]');
   const title   = element?.getAttribute('data-i18n-title') ?? element?.getAttribute('title');
 
-  if (!element || !title || element?.closest('.select2')) {
+  if (!element || !title || element.hasAttribute('popovertarget') || element.closest(':popover-open, .select2')) {
     tooltip.hidePopover();
     return;
   }

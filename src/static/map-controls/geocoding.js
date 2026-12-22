@@ -606,14 +606,11 @@ document.head.insertAdjacentHTML(
   'beforeend',
   /* css */`
 <style>
-  .ol-geocoder                                                         { width: 300px; margin-top: 3px; margin-left: calc(var(--ml) + 5px) !important; --skin-color: #374146; }
+  .ol-geocoder                                                         { width: 300px; margin-top: 3px; margin-left: calc(var(--ml, 0px) + 5px) !important; --skin-color: #374146; }
   @media (max-width: 767px) {
     body:not(.sidebar-collapse) .ol-geocoder,
     body.sidebar-open .ol-geocoder,
     body.is-iframe:not(.sidebar-mini).sidebar-collapse .ol-geocoder    { margin-left: calc(var(--ml) + 40px) !important; }
-  }
-  @media (min-width: 768px) {
-    .ol-geocoder { margin-left: calc(var(--ml, 0px) + 58px) !important; }
   }
   .ol-geocoder > ul                                                    { max-height: 400px; overflow-x: hidden; overflow-y: auto; transition: max-height 300ms ease-in; padding: 0; margin: unset; inset: unset; background: #fff; border: 1px solid #d7dde0; border-radius: 12px; width: min(100%, calc(100vw - 16px)); min-width: 0; box-shadow: 0 8px 24px rgb(20 35 45 / 18%); }
   .ol-geocoder > ul:not([style*="left"])                               { position-anchor: --ol-geocoder-form; position-area: bottom; }
@@ -662,14 +659,13 @@ document.head.insertAdjacentHTML(
   @media (max-width: 767px) {
     .ol-geocoder { left: 10px; width: min(300px, calc(100vw - var(--ml, 0px) - 65px)); }
   }
-  @media (max-height: 600px) {
+  @media (max-width: 767px) and (max-height: 600px) {
     .ol-geocoder { margin-left: 5px !important; }
   }
   @media (min-width: 1000px) {
     body:not(.is-iframe) .ol-geocoder {
       position: absolute;
       top: calc(var(--mt, 50px) + 10px);
-      margin-left: calc(var(--ml, 0px) + 58px) !important;
     }
   }
 </style>

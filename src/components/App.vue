@@ -232,7 +232,17 @@
     </nav>
 
     <nav class="sidebar-controls no-print" :class="{ 'has-geocoding': initConfig.mapcontrols && initConfig.mapcontrols.geocoding, 'has-right-panel': has_panel }" :aria-label="$t('Tools')" v-disabled="disabled">
-      <div class="sidebar-control-list">
+      <div v-if="!mobileViewport" class="ol-control sidebar-controls-launcher">
+        <button type="button" popovertarget="sidebar-control-menu" :aria-label="$t('tools')">
+          <i class="fas fa-toolbox" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div
+        id="sidebar-control-menu"
+        ref="sidebarControlMenu"
+        class="sidebar-control-list"
+        :popover="mobileViewport ? null : 'auto'"
+      >
         <div
           v-for="item in sidebarControls"
           :key="item.id"
@@ -246,9 +256,10 @@
             :disabled="item.disabled || disabled || (panels.length > 0 && activeSidebarId !== item.id)"
             :data-i18n-title="item.title"
             data-placement="right"
-            @click="selectSidebarItem(item.id)"
+            @click="activateSidebarControl(item.id)"
           >
             <i :class="item.icon" :style="{ color: item.iconColor }" aria-hidden="true"></i>
+            <span v-if="!mobileViewport">{{ $t(item.title) }}</span>
           </button>
         </div>
       </div>
@@ -641,7 +652,7 @@
 
     <div
       id         = "g3w-content"
-      :class     = "`split-${state.split}`"
+      :class     = "[`split-${state.split}`, { 'full-size': contentFullSize }]"
       class      = "g3w-content"
       :style     = "styles.content"
       v-disabled = "state.content.disabled"
@@ -1112,6 +1123,12 @@ export default {
       }
     },
 
+    contentFullSize() {
+      const options = this.state.content.contentsdata.at(-1)?.options;
+      const panel = this.state.layout[this.state.layout.__current].rightpanel;
+      return 100 === options?.perc || panel['h' === (options?.split ?? this.state.split) ? 'width_100' : 'height_100'];
+    },
+
     contentTitle() {
       if (this.state.content.contentsdata.length > 0) {
         return this.state.content.contentsdata.at(-1).options;
@@ -1453,6 +1470,14 @@ export default {
       const component = ApplicationState.sidebar.components.find(item => item.id === 'search');
       component?.getInternalComponent()?.backToSearches?.();
       component?.setOpen(false);
+    },
+
+    activateSidebarControl(id) {
+      if (!this.mobileViewport) {
+        this.$refs.sidebarControlMenu.hidePopover();
+        this.$el.querySelector('.sidebar-controls-launcher button').focus();
+      }
+      this.selectSidebarItem(id);
     },
 
     /** Open a control's command, modal or sidebar content without bypassing panel locks. */

@@ -43,7 +43,7 @@ Feature: Static client resources work offline
 
   @static-browser
   Scenario: Desktop search and controls stay below the floating header
-    Then desktop search is aligned beside the sidebar controls
+    Then desktop search and the tools launcher stay clear of the header and sidebar
 
   @static-browser @covers:src/static/app.css
   Scenario: Desktop results panel stays clear of the floating header and footer

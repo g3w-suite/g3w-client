@@ -260,14 +260,14 @@ Then('the actual application stylesheet styles a sample interface', async functi
   });
 });
 
-Then('desktop search is aligned beside the sidebar controls', async function () {
+Then('desktop search and the tools launcher stay clear of the header and sidebar', async function () {
   const css = read('app.css').replace(/^@import.*$/gm, '');
   const geocodingCss = read('map-controls', 'geocoding.js').match(/<style>([\s\S]*?)<\/style>/)[1];
   await this.page.setContent(`
     <style>${css}\n${geocodingCss}</style>
     <div id="app">
       <nav class="navbar" style="display:flex"><a class="navbar-logo">Logo</a><hgroup class="project_title">Project</hgroup></nav>
-      <nav class="sidebar-controls has-geocoding"><div class="sidebar-control-list"><div class="ol-control"><button>Layers</button></div></div></nav>
+      <nav class="sidebar-controls has-geocoding"><div class="ol-control sidebar-controls-launcher"><button>Tools</button></div></nav>
       <aside class="main-sidebar"></aside>
       <div id="map"><div class="ol-overlaycontainer-stopevent" style="position:absolute;inset:0"><div class="ol-geocoder"><form><input type="search"><button value="search">Search</button></form></div></div><div class="g3w-map-controls rv"><div class="ol-control"><button>Zoom</button></div></div></div>
     </div>
@@ -289,7 +289,7 @@ Then('desktop search is aligned beside the sidebar controls', async function () 
         return {
           header: rect('.navbar'),
           sidebar: rect('.main-sidebar'),
-          control: rect('.sidebar-control-list button'),
+          control: rect('.sidebar-controls-launcher button'),
           search: rect('.ol-geocoder form'),
           zoom: rect('.g3w-map-controls button'),
         };
@@ -300,8 +300,9 @@ Then('desktop search is aligned beside the sidebar controls', async function () 
         assert.equal(bounds.sidebar.left, bounds.header.left, JSON.stringify(bounds));
         assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));
       }
-      assert.equal(bounds.search.top, bounds.control.top, JSON.stringify(bounds));
-      assert.ok(bounds.search.left >= bounds.control.right, JSON.stringify(bounds));
+      assert.ok(bounds.search.top >= bounds.header.bottom, JSON.stringify(bounds));
+      assert.ok(bounds.search.bottom < bounds.control.top, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.search.left - bounds.control.left) <= 3, JSON.stringify(bounds));
       assert.ok(bounds.zoom.top >= bounds.header.bottom, JSON.stringify(bounds));
       await this.page.locator('.ol-geocoder input').click();
       assert.ok(await this.page.locator('.ol-geocoder input').evaluate(element => document.activeElement === element));
