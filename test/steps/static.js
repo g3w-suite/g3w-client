@@ -324,7 +324,10 @@ Then('the right content panel has space below the header', async function () {
     </div>
     <div id="map_footer">Map footer</div>
   `);
-  await this.page.evaluate(() => document.body.style.setProperty('--mt', '46px'));
+  await this.page.evaluate(() => {
+    document.body.style.setProperty('--mt', '46px');
+    document.body.style.setProperty('--content-right', '10px');
+  });
   for (const width of [1000, 1440]) {
     for (const height of [550, 900]) {
       await this.page.setViewportSize({ width, height });
@@ -337,7 +340,10 @@ Then('the right content panel has space below the header', async function () {
       assert.equal(bounds.panel.right, width - 10, JSON.stringify(bounds));
     }
   }
-  await this.page.evaluate(() => document.body.classList.add('is-iframe'));
+  await this.page.evaluate(() => {
+    document.body.classList.add('is-iframe');
+    document.body.style.setProperty('--content-right', '0px');
+  });
   assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 0);
   assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().right), 1440);
   await this.page.evaluate(() => document.body.classList.remove('is-iframe'));

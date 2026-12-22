@@ -238,14 +238,39 @@ Then('the right content margin is included in the map layout', async function ()
     const bounds = await page.evaluate(() => ({
       panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
       sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+      launcher: document.querySelector('.sidebar-controls-launcher button').getBoundingClientRect().toJSON(),
       controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
       padding: g3w.app.getMap().getView().padding[1],
     }));
-    assert.ok(bounds.panel.right < bounds.controls.left, JSON.stringify(bounds));
+    assert.ok(bounds.controls.right <= bounds.panel.left, JSON.stringify(bounds));
     assert.ok(bounds.panel.left >= bounds.sidebar.right, JSON.stringify(bounds));
-    assert.ok(bounds.controls.left > bounds.panel.right, JSON.stringify(bounds));
-    assert.equal(bounds.padding, 1440 - bounds.panel.left, JSON.stringify(bounds));
+    if (full) assert.equal(bounds.panel.left, bounds.launcher.right + 5, JSON.stringify(bounds));
+    assert.equal(bounds.padding, 1440 - bounds.controls.left, JSON.stringify(bounds));
   }
+  await page.locator('.action-button-resize').click();
+  await page.waitForTimeout(400);
+  const handle = await page.locator('#content-resizer').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 100, handle.y + 100);
+  await page.waitForTimeout(100);
+  const resized = await page.evaluate(() => ({
+    panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
+    controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
+  }));
+  assert.ok(resized.controls.right <= resized.panel.left, JSON.stringify(resized));
+  await page.mouse.up();
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.waitForTimeout(400);
+  const narrow = await page.evaluate(() => ({
+    panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
+    controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
+  }));
+  assert.ok(narrow.controls.right <= narrow.panel.left, JSON.stringify(narrow));
+  await page.locator('.action-button-close').click();
+  await page.waitForFunction(() => document.querySelector('#g3w-content').hidden);
+  await page.waitForFunction(() => document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().right === 895);
+  assert.equal(await page.locator('.g3w-map-controls.rv').evaluate(el => el.getBoundingClientRect().right), 895);
 });
 
 Then('full-size content respects the desktop margins', async function () {
@@ -278,15 +303,15 @@ Then('full-size content respects the desktop margins', async function () {
           footer: document.querySelector('#map_footer').getBoundingClientRect().toJSON(),
           padding: g3w.app.getMap().getView().padding,
         }));
-        assert.ok(bounds.panel.right < bounds.rightControls.left, JSON.stringify(bounds));
+        if (split === 'h') assert.ok(bounds.rightControls.right <= bounds.panel.left, JSON.stringify(bounds));
+        else assert.ok(bounds.panel.right < bounds.rightControls.left, JSON.stringify(bounds));
         assert.ok(bounds.panel.left >= bounds.controls.right + 5, JSON.stringify(bounds));
         if (sidebarOpen) assert.ok(bounds.panel.left > bounds.sidebar.right, JSON.stringify(bounds));
         assert.ok(bounds.panel.top >= bounds.header.bottom + (split === 'h' ? 10 : 4), JSON.stringify(bounds));
         assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
         assert.ok(bounds.mapControls.length >= 3, JSON.stringify(bounds));
-        assert.equal(bounds.rightControls.left > bounds.panel.right, true, JSON.stringify(bounds));
         assert.ok(bounds.rightControls.height > 50, JSON.stringify(bounds));
-        assert.equal(bounds.padding[split === 'h' ? 1 : 2], split === 'h' ? 1440 - bounds.panel.left : height - bounds.panel.top, JSON.stringify(bounds));
+        assert.equal(bounds.padding[split === 'h' ? 1 : 2], split === 'h' ? 1440 - bounds.rightControls.left : height - bounds.panel.top, JSON.stringify(bounds));
       }
     }
   }
@@ -294,6 +319,162 @@ Then('full-size content respects the desktop margins', async function () {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => g3w.app.resize());
   assert.equal(await page.locator('.ol-geocoder').evaluate(element => getComputedStyle(element).visibility), 'hidden');
+});
+
+Then('results and map controls adapt to split orientation, size and viewport', async function () {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 550 });
+  await openContent(page, ['Results']);
+  await page.evaluate(() => g3w.app.showSidebar());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const controls = document.querySelector('.g3w-map-controls.rv');
+    controls.querySelector('.ol-toggler').classList.add('ungroup');
+    for (let i = 0; i < 16; i++) {
+      controls.insertAdjacentHTML('beforeend', '<div class="ol-control"><button type="button">Test</button></div>');
+    }
+  });
+  await page.waitForTimeout(500);
+  const controlLayout = await page.locator('.g3w-map-controls.rv').evaluate(el => ({
+    width: el.offsetWidth, count: el.children.length, height: el.offsetHeight,
+    maxHeight: getComputedStyle(el).maxHeight,
+  }));
+  assert.ok(controlLayout.width > 50, JSON.stringify(controlLayout));
+
+  for (const width of [900, 1440]) {
+    await page.setViewportSize({ width, height: 550 });
+    for (const iframe of [false, true]) {
+      for (const split of ['h', 'v']) {
+        for (const full of [false, true]) {
+          await page.evaluate(async ({ iframe, split, full }) => {
+            document.body.classList.toggle('is-iframe', iframe);
+            g3w.state.split = split;
+            g3w.state.contentsdata.at(-1).options.split = split;
+            g3w.state.layout.app.rightpanel.width_100 = full;
+            g3w.state.layout.app.rightpanel.height_100 = full;
+            await g3w.app.resize();
+          }, { iframe, split, full });
+          await page.waitForTimeout(400);
+          const bounds = await page.evaluate(() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+            const button = document.querySelector('.g3w-map-controls.rv button');
+            const buttonRect = button.getBoundingClientRect();
+            return {
+              panel: rect('#g3w-content'),
+              controls: rect('.g3w-map-controls.rv'),
+              sidebar: rect('.main-sidebar'),
+              launcher: rect('.sidebar-controls'),
+              footer: rect('#map_footer'),
+              padding: g3w.app.getMap().getView().padding,
+              buttonAccessible: button.contains(document.elementFromPoint(buttonRect.x + buttonRect.width / 2, buttonRect.y + buttonRect.height / 2)),
+            };
+          });
+          const details = JSON.stringify({ width, iframe, split, full, ...bounds });
+          assert.ok(bounds.buttonAccessible, details);
+          assert.ok(bounds.controls.bottom <= bounds.footer.top + 1, details);
+          if (split === 'h') {
+            assert.ok(bounds.controls.right <= bounds.panel.left + 1, details);
+            assert.ok(bounds.controls.left >= bounds.sidebar.right - 1, details);
+            if (full) assert.ok(bounds.controls.bottom <= bounds.launcher.top, details);
+            assert.ok(Math.abs(bounds.padding[1] - (width - bounds.controls.left)) <= 1, details);
+          } else {
+            assert.ok(bounds.panel.right <= bounds.controls.left + 1, details);
+            assert.ok(bounds.panel.left >= bounds.launcher.right, details);
+            assert.ok(Math.abs(bounds.padding[2] - (550 - bounds.panel.top)) <= 1, details);
+          }
+        }
+      }
+    }
+  }
+
+  await page.evaluate(() => document.body.classList.remove('is-iframe'));
+  await page.evaluate(() => document.querySelector('.ol-toggler').classList.remove('ungroup'));
+  await page.waitForFunction(() => document.querySelector('.g3w-map-controls.rv').offsetWidth === 50);
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(() => {
+    const panel = document.querySelector('#g3w-content').getBoundingClientRect();
+    const controls = document.querySelector('.g3w-map-controls.rv').getBoundingClientRect();
+    return panel.right <= controls.left;
+  }));
+  await page.evaluate(async () => {
+    g3w.state.split = g3w.state.contentsdata.at(-1).options.split = 'h';
+    g3w.state.layout.app.rightpanel.width_100 = true;
+    await g3w.app.resize();
+  });
+  await page.waitForTimeout(400);
+  const transitionGap = await page.evaluate(async () => {
+    const panel = document.querySelector('#g3w-content');
+    const controls = document.querySelector('.g3w-map-controls.rv');
+    let minGap = Infinity;
+    panel.querySelector('.action-button-resize').click();
+    const start = performance.now();
+    while (performance.now() - start < 400) {
+      await new Promise(requestAnimationFrame);
+      minGap = Math.min(minGap, panel.getBoundingClientRect().left - controls.getBoundingClientRect().right);
+    }
+    return minGap;
+  });
+  assert.ok(transitionGap >= -1, `Map controls overlapped the panel by ${-transitionGap}px`);
+  for (const split of ['v', 'h']) {
+    const overlap = await page.evaluate(async () => {
+      const panel = document.querySelector('#g3w-content');
+      const controls = document.querySelector('.g3w-map-controls.rv');
+      let overlaps = false;
+      panel.querySelector('.action-button-dock').click();
+      const start = performance.now();
+      while (performance.now() - start < 400) {
+        await new Promise(requestAnimationFrame);
+        const p = panel.getBoundingClientRect();
+        const c = controls.getBoundingClientRect();
+        overlaps ||= c.left < p.right - 1 && c.right > p.left + 1 && c.top < p.bottom - 1 && c.bottom > p.top + 1;
+      }
+      return overlaps;
+    });
+    assert.equal(overlap, false, `Map controls overlapped the panel while switching to split-${split}`);
+  }
+  for (const split of ['h', 'v']) {
+    await page.evaluate(async split => {
+      g3w.state.layout.app.rightpanel.width_100 = false;
+      g3w.state.layout.app.rightpanel.height_100 = false;
+      await g3w.app.showContent({ content: document.createElement('section'), title: 'Full', split, perc: 100 });
+    }, split);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('#g3w-content').evaluate(el => el.classList.contains('full-size')), true);
+    await page.locator('.action-button-resize').click();
+    assert.equal(await page.locator('#g3w-content').evaluate(el => el.classList.contains('full-size')), false);
+    await page.locator('.action-button-resize').click();
+    assert.equal(await page.locator('#g3w-content').evaluate(el => el.classList.contains('full-size')), true);
+    await page.evaluate(async split => {
+      await g3w.app.showContent({ content: document.createElement('section'), title: 'Full', split, perc: 100 });
+    }, split);
+    await page.waitForTimeout(400);
+    const handle = await page.locator('#content-resizer').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      handle.x + handle.width / 2 + (split === 'h' ? 100 : 0),
+      handle.y + handle.height / 2 + (split === 'v' ? 100 : 0),
+    );
+    await page.waitForTimeout(100);
+    const dragging = await page.evaluate(() => ({
+      full: document.querySelector('#g3w-content').classList.contains('full-size'),
+      panel: document.querySelector('#g3w-content').getBoundingClientRect().toJSON(),
+      controls: document.querySelector('.g3w-map-controls.rv').getBoundingClientRect().toJSON(),
+      padding: g3w.app.getMap().getView().padding,
+    }));
+    assert.equal(dragging.full, false, JSON.stringify(dragging));
+    if (split === 'h') assert.ok(dragging.controls.right <= dragging.panel.left + 1, JSON.stringify(dragging));
+    else assert.ok(Math.abs(dragging.padding[2] - (550 - dragging.panel.top)) <= 1, JSON.stringify(dragging));
+    await page.mouse.up();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => {
+    await g3w.app.showContent({ content: document.createElement('section'), title: 'Full', split: 'h', perc: 100 });
+  });
+  assert.equal(await page.locator('.g3w-map-controls.rv').evaluate(el => getComputedStyle(el).visibility), 'hidden');
+  await page.locator('.action-button-close').click();
+  await page.waitForFunction(() => document.querySelector('#g3w-content').hidden);
+  assert.equal(await page.locator('.g3w-map-controls.rv').evaluate(el => getComputedStyle(el).visibility), 'visible');
 });
 
 Then('the production application displays its project catalog and a ready map', async function () {

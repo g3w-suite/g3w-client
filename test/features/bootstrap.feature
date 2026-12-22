@@ -16,12 +16,16 @@ Feature: Offline production application
     Then the sidebar offset is included in the map layout
 
   @covers:src/g3w-app.js @covers:src/static/app.css
-  Scenario: Desktop content panel leaves a right margin without covering map controls
+  Scenario: Desktop map controls stay to the left of the content panel
     Then the right content margin is included in the map layout
 
   @covers:src/g3w-app.js @covers:src/static/app.css
   Scenario: Full-size content clears the header and sidebar controls in both orientations
     Then full-size content respects the desktop margins
+
+  @covers:src/g3w-app.js @covers:src/components/App.vue @covers:src/static/app.css
+  Scenario: Results and map controls stay usable across layouts
+    Then results and map controls adapt to split orientation, size and viewport
 
   @ows-method @covers:src/index.prod.js @covers:src/g3w-layer.js @covers:src/g3w-app.js
   Scenario Outline: Map and coordinate queries use the configured OWS method

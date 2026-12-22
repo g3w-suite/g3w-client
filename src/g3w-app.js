@@ -671,6 +671,7 @@ export default new (class GUI extends Emitter {
       });
     })();
     resize_observer2.observe(document.querySelector('.main-sidebar'));
+    resize_observer2.observe(document.querySelector('.g3w-map-controls.rv'));
 
     // update map state on sidebar toggle 
     (new MutationObserver(() => {
@@ -1933,11 +1934,14 @@ export default new (class GUI extends Emitter {
 
     contents.parentElement.classList.toggle('full-size', is_full);
     const controls_left = window.innerWidth > 767
-      ? document.querySelector('.sidebar-controls').offsetWidth + (panel_gap ? 10 : 5)
+      ? document.querySelector('.sidebar-controls').offsetWidth + (panel_gap ? 15 : 10)
       : 0;
-    const full_left = sidebar_width + ((is_full || v_split) ? controls_left : 0);
+    const right_controls_width = document.querySelector('.g3w-map-controls.rv')?.offsetWidth || 50;
+    const full_left = sidebar_width + ((is_full || v_split)
+      ? Math.max(controls_left, is_full && h_split && window.innerWidth > 767 ? right_controls_width + 5 : 0)
+      : 0);
     const content_right = window.innerWidth > 767
-      ? (document.querySelector('.g3w-map-controls.rv')?.offsetWidth || 50) + panel_gap + 5
+      ? (h_split ? panel_gap : right_controls_width + panel_gap + 5)
       : panel_gap;
 
     ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
@@ -1945,9 +1949,16 @@ export default new (class GUI extends Emitter {
     // reset scrollbars position (mobile ⇄ desktop)
     app.scrollTo(0,0);
 
+    let content_width = h_split ? Math.max(W * scale, 200) : W;
+    if (h_split && window.innerWidth > 767) {
+      content_width = is_full
+        ? Math.max(0, W - full_left - content_right)
+        : Math.min(content_width, Math.max(0, W - sidebar_width - right_controls_width - content_right - 5));
+    }
+
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? full_left + content_right : 0) : W),
+      width:  content.hidden ? 0 : content_width,
       height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight + panel_gap : 0) : H - footer.offsetHeight) }
     );
 
@@ -1955,15 +1966,23 @@ export default new (class GUI extends Emitter {
     document.body.style.setProperty('--content-left', `${full_left}px`);
     document.body.style.setProperty('--content-right', `${content_right}px`);
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
-    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + content_right         : 0}px`);
+    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + content_right + (window.innerWidth > 767 ? right_controls_width + 5 : 0) : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
     document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar_width                                               : 0}px`);
 
     // map controls layout vars (decoupled from map view padding vars)
     const controls_top       = 5;
-    const controls_right     = 5;
+    const controls_right     = h_split && !content.hidden && window.innerWidth > 767
+      ? ApplicationState.content.sizes.width + content_right + 5
+      : 5;
     const controls_bottom    = footer.offsetHeight;
-    const controls_maxheight = Math.max(H - controls_top - controls_bottom, 0);
+    let controls_maxheight = Math.max(H - (panel_gap ? 10 : controls_top) - controls_bottom, 0);
+    const launcher = document.querySelector('.sidebar-controls-launcher');
+    if (is_full && h_split && !content.hidden && window.innerWidth > 767 && launcher?.offsetWidth) {
+      controls_maxheight = Math.max(0, Math.min(controls_maxheight,
+        launcher.getBoundingClientRect().top - document.querySelector('#map').getBoundingClientRect().top
+        - (panel_gap ? navbar.offsetHeight + 10 : controls_top) - 5));
+    }
 
     document.body.style.setProperty('--g3w-controls-top', `${controls_top}px`);
     document.body.style.setProperty('--g3w-controls-right', `${controls_right}px`);

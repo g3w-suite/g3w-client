@@ -1322,7 +1322,6 @@ export default {
 
     async onResize(e) {
       const sidebar    = document.querySelector('#g3w-content');
-      const map_footer = document.querySelector('#map_footer');
 
       const panel   = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
       let rect, dx, dy;
@@ -1333,6 +1332,9 @@ export default {
       sidebar.classList.remove('full-size');
       panel.width_100 = false;
       panel.height_100 = false;
+      if (100 === GUI.getCurrentContent().options.perc) {
+        GUI.getCurrentContent().options.perc = 'h' === this.state.split ? panel.width : panel.height;
+      }
 
       const mousemove = e => {
         e.preventDefault();
@@ -1353,20 +1355,7 @@ export default {
           Math.round(((rect.height -dy) / wrapper.clientHeight) * 100),
         ), 90);
 
-        const W = wrapper.getBoundingClientRect().width || window.innerWidth;
-        const H = window.innerHeight - document.querySelector('.navbar').offsetHeight;
-
-        const h_split = 'h' === this.state.split;
-        const v_split = 'v' === this.state.split;
-        
-        // percentage of secondary view (content)
-        const scale = (h_split ? panel.width : panel.height) /100;
-
-        // size "content"
-        Object.assign(this.state.content.sizes, {
-          width:  (h_split ? (W * scale) : W),
-          height: (v_split ? (H * scale) : H - map_footer.offsetHeight),
-        });
+        GUI.resize();
       };
 
       const mouseup = async () => {
@@ -1384,10 +1373,13 @@ export default {
 
     resizeFull() {
       const panel = ApplicationState.layout[ApplicationState.layout.__current].rightpanel;
-      if ('h' === ApplicationState.split) {
-        panel.width_100 = !panel.width_100;
+      const dimension = 'h' === ApplicationState.split ? 'width' : 'height';
+      const options = GUI.getCurrentContent().options;
+      if (100 === options.perc) {
+        options.perc = panel[dimension];
+        panel[`${dimension}_100`] = false;
       } else {
-        panel.height_100 = !panel.height_100;
+        panel[`${dimension}_100`] = !panel[`${dimension}_100`];
       }
       GUI.resize();
     },
@@ -1395,11 +1387,18 @@ export default {
     /**
      * @sine 4.0.0
      */
-    splitContent(e) {
-      const split            = GUI.getCurrentContent().options.split;
-      ApplicationState.split = GUI.getCurrentContent().options.split = 'v' === split ? 'h' : 'v';
-      e.target.setAttribute('data-original-title', `Dock ${'h' === split ? 'right' : 'bottom'}`);
-      GUI.resize();
+    async splitContent(e) {
+      document.body.classList.add('g3w-layout-switching');
+      try {
+        const split            = GUI.getCurrentContent().options.split;
+        ApplicationState.split = GUI.getCurrentContent().options.split = 'v' === split ? 'h' : 'v';
+        e.target.setAttribute('data-original-title', `Dock ${'h' === split ? 'right' : 'bottom'}`);
+        await GUI.resize();
+        // Commit the new layout before re-enabling transitions.
+        document.body.getBoundingClientRect();
+      } finally {
+        document.body.classList.remove('g3w-layout-switching');
+      }
     },
 
     closePanel() {
