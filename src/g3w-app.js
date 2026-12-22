@@ -1932,7 +1932,10 @@ export default new (class GUI extends Emitter {
     const scale    = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
 
     contents.parentElement.classList.toggle('full-size', is_full);
-    const full_left = sidebar_width + (is_full && panel_gap ? document.querySelector('.sidebar-controls').offsetWidth + 10 : 0);
+    const controls_left = window.innerWidth > 767
+      ? document.querySelector('.sidebar-controls').offsetWidth + (panel_gap ? 10 : 5)
+      : 0;
+    const full_left = sidebar_width + ((is_full || v_split) ? controls_left : 0);
 
     ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
 

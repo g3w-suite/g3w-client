@@ -862,7 +862,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 #content-resizer.split-v::after                                             { height: 3px; width: 40px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .sidebar-mini:not(.sidebar-collapse) .g3w-content.full-size                 { padding-left: 45px !important; }
 
-.g3w-content                                                                { z-index: 1; container-name: g3w-content; container-type: size; line-height: normal; overflow-wrap: break-word; height: 0; width: 0; background-color: #eee; overflow:hidden; position: fixed; display: flex; flex-direction: column; border-bottom: 1px solid #ccc; }
+.g3w-content                                                                { z-index: 4; container-name: g3w-content; container-type: size; line-height: normal; overflow-wrap: break-word; height: 0; width: 0; background-color: #eee; overflow:hidden; position: fixed; display: flex; flex-direction: column; border-bottom: 1px solid #ccc; }
 .g3w-content:has(> .contents:not(:empty))                                   { padding: 15px; }
 .g3w-content.split-h:not(.g3w-disabled)                                     { transition: width .3s ease-in-out; }
 .g3w-content.split-v:not(.g3w-disabled)                                     { transition: height .3s ease-in-out, left .3s ease-in-out; }
@@ -895,6 +895,9 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 .is-mobile .g3w-content.full-size :is(.action-button-resize, .action-button-dock) { display: none; }
 .g3w-content.split-h                                                        { right: 0; top: 50px; border-left: 1px solid #d6d6d6; }
 .g3w-content.split-v                                                        { bottom: 30px; left: var(--ml); right: 0; width: auto !important; border-top: 1px solid #d6d6d6; }
+@media (min-width: 768px) {
+  .g3w-content.split-v                                                     { left: var(--content-left); }
+}
 .is-iframe .g3w-content.split-h                                             { top: 0; }
 .g3w-content .contents                                                      { height: 100%; padding-left: 0; padding-right: 0; }
 
@@ -1633,10 +1636,7 @@ body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) .ol-geoco
     right: 10px;
     max-height: calc(100vh - var(--mt, 50px) - 46px);
   }
-  body:not(.is-iframe) .g3w-content.split-v.full-size {
-    left: var(--content-left);
-    right: 10px;
-  }
+  body:not(.is-iframe) .g3w-content.split-v { right: 10px; }
   body:not(.is-iframe):has(.g3w-content.split-v.full-size:not([hidden])) :is(.g3w-map-controls, .g3w-map-controls-left-bottom) {
     visibility: hidden;
   }

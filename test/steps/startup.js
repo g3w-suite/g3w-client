@@ -666,6 +666,19 @@ Then('native content controls dock enlarge and drag the production panel', async
   assert.equal(await page.evaluate(() => g3w.state.layout.app.rightpanel.height_100), true);
   await page.locator('.action-button-resize').click();
   const handle = page.locator('#content-resizer');
+  const overlap = await page.evaluate(() => {
+    const panel = document.querySelector('#g3w-content');
+    const panelRect = panel.getBoundingClientRect();
+    const launcher = document.querySelector('.sidebar-controls-launcher button').getBoundingClientRect();
+    const point = { x: launcher.left + launcher.width / 2, y: launcher.top + launcher.height / 2 };
+    return {
+      panelLeft: panelRect.left,
+      launcherRight: launcher.right,
+      covered: panelRect.left <= point.x && panelRect.right >= point.x && panelRect.top <= point.y && panelRect.bottom >= point.y,
+    };
+  });
+  assert.equal(overlap.covered, false, JSON.stringify(overlap));
+  assert.ok(overlap.panelLeft > overlap.launcherRight, JSON.stringify(overlap));
   await handle.hover();
   const box = await handle.boundingBox();
   assert.ok(box, 'visible content must expose its resize handle');
