@@ -19,6 +19,7 @@ Before({ tags: '@application-bootstrap', timeout: 60_000 }, async function ({ pi
   const withHeader = pickle.tags.some(tag => tag.name === '@header-workflows');
   const withThemes = pickle.tags.some(tag => tag.name === '@map-theme-workflows');
   const withLegendPanel = pickle.tags.some(tag => tag.name === '@legend-panel-workflow');
+  const withGeocoding = pickle.tags.some(tag => tag.name === '@search-geocoding');
   const crs = { epsg: 'EPSG:3857', proj4: '', axisinverted: false, geographic: false };
   this.startupConfig = {
     id: 1, gid: 'qdjango:1', type: 'qdjango', name: 'Offline project',
@@ -150,7 +151,7 @@ Before({ tags: '@application-bootstrap', timeout: 60_000 }, async function ({ pi
         ],
       } });
     });
-    await page.evaluate(({ crs, extent, initextent, withPlugin, withExternalLayers, withAnnotations, withHeader, withThemes }) => {
+    await page.evaluate(({ crs, extent, initextent, withPlugin, withExternalLayers, withAnnotations, withHeader, withThemes, withGeocoding }) => {
       Object.assign(initConfig, {
         id: 1, initproject: 'qdjango:1', crs, extent, initextent,
         projects: [{ id: 1, gid: 'qdjango:1', type: 'qdjango', name: 'Offline project', modified: 1, crs, extent, initextent }],
@@ -169,12 +170,13 @@ Before({ tags: '@application-bootstrap', timeout: 60_000 }, async function ({ pi
         vendorkeys: {}, mapcontrols: {
           zoom: true, ...(withExternalLayers ? { addlayers: true } : {}),
           ...(withAnnotations ? { annotation: true } : {}),
+          ...(withGeocoding ? { geocoding: { providers: {} } } : {}),
         },
         layout: { legend: {}, rightpanel: { width: 50, height: 50 } },
         interfaceowsurl: '/fixture/wms-config/',
       });
       document.querySelector('#app').outerHTML = '<app id="app"></app>';
-    }, { ...this.startupConfig, withPlugin, withExternalLayers, withAnnotations, withHeader, withThemes });
+    }, { ...this.startupConfig, withPlugin, withExternalLayers, withAnnotations, withHeader, withThemes, withGeocoding });
     await page.addStyleTag({ url: 'http://core.test/static/client/app.css' });
     const component = parse({
       source: fs.readFileSync(path.resolve('src', 'components', 'ModalAddLayer.vue'), 'utf8'),
@@ -498,11 +500,98 @@ Then('the production application displays its project catalog and a ready map', 
   assert.equal(result.spinner, false);
 });
 
+Then('tool messages avoid the header and remain draggable', async function () {
+  const page = this.corePage;
+  await page.locator('.cookie-button').click();
+  for (const [width, height] of [[1440, 900], [390, 900], [320, 900], [320, 480]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => g3w.app.showUserMessage({ title: 'Query area' }));
+    const tool = page.locator('.usermessage-tool');
+    const bounds = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return { tool: rect('.usermessage-tool'), logo: rect('.navbar-logo'), title: rect('.project_title'), map: rect('#map'), controls: rect('.sidebar-controls') };
+    });
+    assert.ok(bounds.tool.top >= Math.max(bounds.logo.bottom, bounds.title.bottom, bounds.map.top), JSON.stringify(bounds));
+    assert.ok(Math.abs(bounds.tool.left - bounds.controls.left) < 1, JSON.stringify(bounds));
+    assert.ok(bounds.tool.left >= 0 && bounds.tool.right <= width, JSON.stringify(bounds));
+    const style = await tool.evaluate(element => {
+      const close = element.querySelector('button[value="cancel"]');
+      const button = getComputedStyle(close);
+      const panel = getComputedStyle(element);
+      return {
+        panelRadius: panel.borderRadius,
+        panelBorder: panel.borderTopColor,
+        buttonRadius: button.borderRadius,
+        buttonSize: [close.offsetWidth, close.offsetHeight],
+      };
+    });
+    assert.deepEqual(style, {
+      panelRadius: '16px',
+      panelBorder: 'rgb(214, 224, 226)',
+      buttonRadius: '12px',
+      buttonSize: [44, 44],
+    });
+    const header = tool.locator('header');
+    await header.focus();
+    await header.press('ArrowDown');
+    const dragged = await tool.boundingBox();
+    assert.ok(Math.abs(dragged.y - bounds.tool.top - 10) < 1);
+    assert.ok(Math.abs(dragged.width - bounds.tool.width) < 1);
+    await tool.locator('button[value="cancel"]').click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => g3w.app.showSidebar());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => g3w.app.showUserMessage({ title: 'Query area' }));
+  const bounds = await page.evaluate(() => ({
+    tool: document.querySelector('.usermessage-tool').getBoundingClientRect().toJSON(),
+    sidebar: document.querySelector('.main-sidebar').getBoundingClientRect().toJSON(),
+    controls: document.querySelector('.sidebar-controls').getBoundingClientRect().toJSON(),
+    title: document.querySelector('.project_title').getBoundingClientRect().toJSON(),
+  }));
+  assert.ok(bounds.tool.left >= bounds.sidebar.right && Math.abs(bounds.tool.left - bounds.controls.left) < 1 && bounds.tool.top >= bounds.title.bottom, JSON.stringify(bounds));
+});
+
 async function clickSidebarControl(page, title) {
   const launcher = page.locator('.sidebar-controls-launcher button');
   if (await launcher.isVisible()) await launcher.click();
   await page.locator(`.sidebar-control-list button[data-i18n-title="${title}"]`).click();
 }
+
+Then('the search dialog opens from {string}', async function (location) {
+  const page = this.corePage;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.cookie-button').click();
+  await page.evaluate(() => g3w.app.isMapReady());
+  const button = page.locator('.ol-geocoder button[value="project-search"]');
+  const sidebarSearch = page.locator('.sidebar-control-list button[data-i18n-title="search"]');
+  if (location === 'geocoding') {
+    await button.waitFor({ state: 'visible' });
+    assert.equal(await sidebarSearch.count(), 0);
+    assert.equal(await button.evaluate(element => element === element.parentElement.firstElementChild), true);
+    await button.focus();
+    await button.press('Enter');
+  } else {
+    assert.equal(await button.count(), 0);
+    assert.equal(await sidebarSearch.count(), 1);
+    await clickSidebarControl(page, 'search');
+  }
+  const dialog = page.locator('.search-dialog');
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal(await dialog.evaluate(element => element.matches(':modal')), true);
+  assert.equal(await dialog.locator('#g3w-search .search-advanced').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  if (location === 'geocoding') {
+    assert.equal(await button.evaluate(element => document.activeElement === element), true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const bounds = await button.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.width >= 24);
+    await button.click();
+    await dialog.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+  }
+});
 
 Then('the tools launcher opens and dismisses the existing sidebar actions', async function () {
   const page = this.corePage;

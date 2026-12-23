@@ -102,6 +102,7 @@ class GeocodingControl extends ol.control.Control {
         innerHTML: /* html */`
           <div class = "ol-geocoder">
             <form>
+              <button type = "button" value="project-search" data-i18n-title = "search"          data-placement = "bottom" class = "btn fas fa-list-ul" aria-label = "${_('search')}" hidden></button>
               <input  type = "search" autocomplete = "off" style = "font-weight: bold;" placeholder = "${_('Search')}" />
               <button type = "reset"                         data-i18n-title = "Reset search"    data-placement = "bottom"                                 hidden><i class = "fas fa-times" aria-hidden = "true"></i></button>
               <button type = "submit" value="search"         data-i18n-title = "Submit search"   data-placement = "bottom" class = "btn fas fa-search"></button>
@@ -120,7 +121,12 @@ class GeocodingControl extends ol.control.Control {
     GUI.on('i18n-ready', () => {
       this.element.querySelector('ul').innerHTML = '';
       this.element.querySelector('input[type="search"]').placeholder = _('Search');
+      this.element.querySelector('button[value="project-search"]').setAttribute('aria-label', _('search'));
     })
+
+    Vue.watch(() => GUI.getComponent('search')?.visible, visible => {
+      this.element.querySelector('button[value="project-search"]').hidden = !visible;
+    }, { immediate: true });
 
     Vue.watch(() => GUI.getCurrentContent(), is_sidebar_open => {
       this.element.querySelector('button[value="toggle-sidebar"] code').style.opacity = is_sidebar_open ? 0.5 : null;
@@ -136,6 +142,7 @@ class GeocodingControl extends ol.control.Control {
     this.element.querySelector('form').addEventListener('submit',                this.#onFormSubmit.bind(this));
     this.element.querySelector('form').addEventListener('reset',                 this.#onFormSubmit.bind(this));
     this.element.querySelector('input[type="search"]').addEventListener('input', this.#onValue.bind(this));
+    this.element.querySelector('button[value="project-search"]').addEventListener('click', () => GUI.emit('open-search-dialog'));
     this.element.querySelector('ul').addEventListener('click',                   this.#onItemClick.bind(this));
     this.LAYER.on('change:visible',                                              this.#onLayerVisible.bind(this));
     this.LAYER.getSource().on('addfeature',                                      this.#onLayerFeature.bind(this));
@@ -624,6 +631,7 @@ document.head.insertAdjacentHTML(
   .ol-geocoder li.gcd-icon-poi :is(.gcd-road, .gcd-city, .gcd-country) { display: none; }
   .ol-geocoder .btn                                                    { flex: 0 0 44px; display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; align-self: center; padding: 0; border-radius: 0 !important; color: #FFF; border-left: 1px solid rgb(255 255 255 / 30%); font-size: 20px; }
   .ol-geocoder .btn:not([hidden]):not(:has(~ .btn:not([hidden])))     { border-radius: 0 11px 11px 0 !important; }
+  .ol-geocoder .btn[value="project-search"]                            { border-left: 0; border-right: 1px solid rgb(255 255 255 / 30%); border-radius: 11px 0 0 11px !important; }
   .ol-geocoder input[type="search"]                                    { border: 0; width: 100%; min-width: 0; height: 100%;  text-indent: 6px; }
   .ol-geocoder button[type="reset"]:not([hidden])                      { flex: 0 0 34px; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 5px; padding: 0; border: 1px solid #d6dfe1; border-radius: 50%; background: #f4f7f7; color: #46585e; font-size: 14px; line-height: 1; cursor: pointer; }
   .ol-geocoder button[type="reset"]:hover                              { border-color: #aebdc2; background: #e8eff0; color: #263238; }
@@ -649,6 +657,7 @@ document.head.insertAdjacentHTML(
   .ol-geocoder li.gcd-noresult                                         { font-weight: bold; color: #384247; margin: 10px; border-bottom: 0 !important; }
   .ol-geocoder [hidden]                                                { display: none; }
   .ol-geocoder .btn                                                    { font-weight: 900; background-color: var(--skin-color); }
+  .ol-geocoder .btn[value="project-search"]                            { background-color: #176b83; }
   .ol-geocoder input[type="search"]:focus-visible                    { outline: 2px solid var(--skin-focus); outline-offset: -3px; border-radius: 8px; }
   .ol-geocoder .btn:focus-visible                                      { outline: 2px solid var(--skin-focus); outline-offset: -3px; }
   .ol-geocoder ul:not(:has(li)) + *                                    { display: none; }

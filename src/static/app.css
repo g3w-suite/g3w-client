@@ -618,7 +618,7 @@ ul.sidebar-menu > li a:hover                                       { color: hsl(
 .sidebar-mini.sidebar-collapse ul.sidebar-menu > li a span.treeview-label       { color:  transparent; }
 .sidebar-mini.sidebar-collapse .main-sidebar                                    { overflow-y: hidden; }
 
-.sidebar-controls { display: none; }
+.sidebar-controls { display: none; anchor-name: --g3w-sidebar-controls; }
 
 @media (max-width: 767px) {
   .sidebar-controls {
@@ -1366,17 +1366,20 @@ input[type="range"]                                                       { acce
 .usermessage-tool {
   box-sizing: border-box;
   inset: unset;
+  top: var(--mt, 50px);
+  left: 0;
+  right: 12px;
   margin: 8px 0 0;
-  margin-left: calc(var(--ml, 0px) + 40px) !important;
-  width: 325px;
-  max-width: calc(100vw - 24px);
+  margin-left: calc(var(--ml, 0px) + 10px) !important;
+  width: auto;
+  max-width: 325px;
   min-width: 0;
   max-height: calc(100dvh - 72px);
   padding: 0;
   color: #263238;
   background: #fff;
-  border: 1px solid #d7dde0;
-  border-radius: 8px;
+  border: 1px solid #d6e0e2;
+  border-radius: 16px;
   box-shadow: 0 8px 24px rgb(22 34 38 / 18%);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1385,28 +1388,38 @@ input[type="range"]                                                       { acce
 }
 .usermessage-tool > form { padding: 0; }
 .usermessage-tool > form > header {
-  gap: 10px;
-  padding: 10px 12px;
-  background: #f4f6f7;
-  border-bottom: 1px solid #d7dde0;
+  gap: 12px;
+  padding: 16px 20px;
+  background: #f7faf9;
+  border-bottom: 1px solid #e1e8e9;
   cursor: move;
 }
 .usermessage-tool > form > header > i {
-  flex: 0 0 auto;
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  color: #4b5960;
+  border-radius: 10px;
+  color: #176b53;
+  background: #e0f0e9;
   font-size: 1.8rem;
 }
 .usermessage-tool > form > header > div { flex: 1; min-width: 0; }
 .usermessage-tool h4 { margin: 0; color: #263238; font-size: 1.6rem; line-height: 1.4; }
 .usermessage-tool h5 { margin: 4px 0 0; color: #4b5960; font-size: 1.3rem; line-height: 1.4; }
 .usermessage-tool > form > header > button {
-  flex: 0 0 40px;
-  color: #4b5960;
-  border-radius: 4px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  color: #263238;
+  border: 1px solid #cbd7da;
+  border-radius: 12px;
+  background: #fff;
   cursor: pointer;
 }
-.usermessage-tool > form > header > button:hover { background: #e3e8eb !important; }
+.usermessage-tool > form > header > button:hover { border-color: #7b9299; background: #e8f0f1 !important; }
 .usermessage-tool :is(header, button, input, select, x-select):focus-visible { outline: 3px solid var(--skin-focus, #005fcc); outline-offset: -3px; }
 .usermessage-tool > form > div:not(:empty),
 .usermessage-tool > :not(form) { padding: 12px; }
@@ -1419,19 +1432,13 @@ input[type="range"]                                                       { acce
 @media (prefers-reduced-motion: no-preference) {
   .usermessage-tool:not([style*="left"]) { transition: margin-left .3s ease-in-out; }
 }
-body.sidebar-collapse .usermessage-tool { margin-left: calc(var(--ml) + 5px) !important; }
-@media (min-width: 768px) {
-  body .usermessage-tool:not([style*="left"]) { margin-left: calc(var(--ml, 0px) + 58px) !important; }
-}
-@media (max-width: 767px) {
-  body .usermessage-tool:not([style*="left"]) { margin-left: 12px !important; left: 0; }
-}
 :root .usermessage-tool[style*="left"]  { margin-left: unset !important; }
 @supports (position-area: top left) {
   .usermessage-tool {
-    top: anchor(--g3w-map top);
-    left: anchor(--g3w-map left);
+    top: max(anchor(--g3w-map top), anchor(--g3w-project-title bottom));
+    left: anchor(--g3w-sidebar-controls left, 10px);
   }
+  body .usermessage-tool:not([style*="left"]) { margin-left: 0 !important; }
 }
 
 dialog:is(.usermessage-success, .usermessage-alert, .usermessage-info, .usermessage-warning) {

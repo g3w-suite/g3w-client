@@ -11,9 +11,21 @@ Feature: Offline production application
   Scenario: Desktop tools open from a bottom launcher while mobile keeps its toolbar
     Then the tools launcher opens and dismisses the existing sidebar actions
 
+  @search-geocoding @covers:src/components/App.vue @covers:src/static/map-controls/geocoding.js
+  Scenario: Project searches open next to geocoding
+    Then the search dialog opens from "geocoding"
+
+  @covers:src/components/App.vue
+  Scenario: Project searches remain in the tools when geocoding is unavailable
+    Then the search dialog opens from "sidebar"
+
   @covers:src/g3w-app.js @covers:src/static/app.css
   Scenario: Desktop sidebar aligns with the floating header
     Then the sidebar offset is included in the map layout
+
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Tool messages start below the logo and project title
+    Then tool messages avoid the header and remain draggable
 
   @covers:src/g3w-app.js @covers:src/static/app.css
   Scenario: Desktop map controls stay to the left of the content panel

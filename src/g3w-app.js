@@ -1015,6 +1015,9 @@ export default new (class GUI extends Emitter {
     let x2 = 0, y2 = 0, x1 = 0, y1 = 0;
 
     const move = (left, top) => {
+      if (el.classList.contains('usermessage-tool') && !el.style.width) {
+        el.style.width = `${el.getBoundingClientRect().width}px`;
+      }
       el.style.setProperty('margin', '0', 'important');
       Object.assign(el.style, { transition: 'none', inset: 'auto', left: `${left}px`, top: `${top}px` });
     };

@@ -975,6 +975,7 @@ export default {
       ApplicationState,
       mobileNavbarOpen:      false,
       mobileViewport:        window.innerWidth < 768,
+      geocodingAvailable:    false,
       language:              null,
       selected_sidebar:      'catalog',
       custom_links:          (window.initConfig.header_custom_links || []).concat(ApplicationState.navbaritems).filter(Boolean).map(l => Object.assign(l, { id: l.id || getUniqueDomId() })),
@@ -1022,7 +1023,7 @@ export default {
       return [
         { id: 'legend', title: 'legend', icon: 'fas fa-list-alt' },
         { id: 'metadata', title: 'Metadata', icon: 'fas fa-file-code' },
-        ...ApplicationState.sidebar.components.filter(component => component.visible).map(component => ({
+        ...ApplicationState.sidebar.components.filter(component => component.visible && ('search' !== component.id || !this.geocodingAvailable)).map(component => ({
           id: component.id,
           title: String(component.title || component.id),
           icon: component.icon,
@@ -1469,6 +1470,10 @@ export default {
       const component = ApplicationState.sidebar.components.find(item => item.id === 'search');
       component?.getInternalComponent()?.backToSearches?.();
       component?.setOpen(false);
+    },
+
+    openSearchDialog() {
+      return this.selectSidebarItem('search');
     },
 
     activateSidebarControl(id) {
@@ -2059,6 +2064,7 @@ export default {
   async mounted() {
 
     window.addEventListener('resize', this.updateMobileViewport);
+    GUI.on('open-search-dialog', this.openSearchDialog);
 
     document.body.appendChild(this.$el.querySelector('#modal-fullscreen'));
 
@@ -2085,7 +2091,9 @@ export default {
 
     await this.$nextTick();
 
+    this.geocodingAvailable = !!GUI.getMapControl('geocoding');
     GUI.once('after:setupControls', () => {
+      this.geocodingAvailable = !!GUI.getMapControl('geocoding');
       if (GUI.getMapControl('mouseposition')) {
         this.mouse.switch_icon = (
           GUI.getMapControl('mouseposition')
@@ -2111,6 +2119,7 @@ export default {
 
   beforeDestroy() {
     window.removeEventListener('resize', this.updateMobileViewport);
+    GUI.off('open-search-dialog', this.openSearchDialog);
   },
 
 };
