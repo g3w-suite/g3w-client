@@ -63,10 +63,7 @@ const vueComp = ({
     <div class = "print-modal" v-disabled = "loading">
       <div v-show = "loading" class = "bar-loader"></div>
 
-      <form
-        v-if  = "print.length"
-        style = "padding: 10px;max-height: 75vh;overflow-y: auto;"
-      >
+      <form v-if = "print.length">
 
         <!-- CHOOSE A TEMPLATE -->
         <label for = "templates">{{ $t('Template') }}</label>
@@ -221,47 +218,18 @@ const vueComp = ({
           class     = "btn btn-block btn-success"
           :disabled = "!can_submit"
           @click    = "onSubmit"
-          style     = "margin: 15px 0;"
           type      = "button"
         >{{ $t('Generate') }}</button>
 
         <!-- WARNING PANEL -->
-        <fieldset
-          v-if  = "!is_screenshot"
-          style = "
-            border: 1px solid;
-            padding: 4.9px 8.75px 8.75px 10.5px;
-            border-radius: 3px;
-            user-select:none
-          "
-        >
-          <legend style = "
-            width: 15px;
-            height: 15px;
-            border: 1px solid;
-            border-radius: 50%;
-            background-color: rgb(34, 45, 50);
-            font-weight: bold;
-            color: rgb(255, 255, 255);
-            font-size: 0.7em;
-            display: flex;
-            justify-content: center;
-            margin: 0px -14px;
-            user-select: none;
-          ">i</legend>
+        <fieldset v-if = "!is_screenshot" class = "print-info">
+          <legend>i</legend>
           <details>
             <summary
               title             = "Show more"
               data-placement    = "right"
-              style             = "
-                cursor: pointer;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                width: 100%;
-              "
             >
-              <span style = "text-overflow: ellipsis;overflow: hidden;">{{ $t('Exportable layers are defined by the administrator') }}</span>
+              <span>{{ $t('Exportable layers are defined by the administrator') }}</span>
               <i aria-hidden = "true" class = "far fa-eye"></i>
             </summary>
             <hr style = "margin: 10px 0;border-style: dotted;border-color:currentColor;">
@@ -280,7 +248,7 @@ const vueComp = ({
       </form>
 
       <!-- DOCS URL -->
-      <div v-if = "is_staff && !is_screenshot" style = "padding: 1em;text-align: center;">
+      <div v-if = "is_staff && !is_screenshot" class = "print-docs">
         <b>
           <a
             :href           = "'https://docs.qgis.org/3.34/' + lang + '/docs/training_manual/map_composer/map_composer.html'"
@@ -313,9 +281,9 @@ const vueComp = ({
             ><i aria-hidden = "true" class = "fas fa-download"></i> {{ $t('Download') }}</a>
             <button
               value = "cancel"
-              style = "border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 0 0 auto auto;width: 40px;height: 40px;"
-              title = 'close'
-            >&times;</button>
+              class = "dialog-close-button dialog-close-button-floating"
+              :aria-label = "$t('close')"
+            ><i class = "fas fa-times" aria-hidden = "true"></i></button>
           </menu>
           <!-- PRINT as PDF or GEOPDF-->
           <iframe
@@ -987,6 +955,8 @@ const toggleUserMessage = (toggle, type) => {
     GUI.showUserMessage({
       title:     'print',
       type:      'tool',
+      modal:          true,
+      mapInteractive: true,
       iconClass: 'print',
       closable:  true,
       hooks: {
@@ -1051,6 +1021,23 @@ document.head.insertAdjacentHTML(
   'beforeend',
   /* css */`
 <style>
+.print-modal > form { padding: 20px 24px; max-height: 75vh; overflow-y: auto; }
+.print-modal label { display: block; margin-bottom: 6px; color: #273c42; font-weight: 700; }
+.print-modal .x-select-trigger,
+.print-modal .form-control { min-height: 44px; border: 1px solid #8a9da2; border-radius: 8px; }
+.print-modal .x-select-trigger:focus-visible,
+.print-modal .form-control:focus-visible,
+.print-modal summary:focus-visible,
+.print-modal button:focus-visible,
+.print-modal a:focus-visible { outline: 3px solid #176b83; outline-offset: 2px; }
+.print-modal > form > .btn-success { min-height: 44px; margin: 18px 0; border: 0; border-radius: 8px; background: #087343; color: #fff; font-weight: 700; }
+.print-modal > form > .btn-success:hover:not(:disabled) { background: #075c37; }
+.print-modal .print-info { margin: 0; padding: 6px 14px 12px; border: 1px solid #b7cbd0; border-radius: 8px; background: #f3f8f9; }
+.print-modal .print-info legend { display: grid; place-items: center; width: 20px; height: 20px; margin: 0; border: 0; border-radius: 50%; background: #246477; color: #fff; font-size: 12px; font-weight: 700; }
+.print-modal .print-info summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.print-modal .print-info summary span { min-width: 0; overflow-wrap: anywhere; }
+.print-modal .print-docs { padding: 0 24px 20px; text-align: center; }
+.print-modal .print-docs a { display: inline-block; padding: 8px; border-radius: 6px; }
 .print-modal label:not(:first-of-type) {
   margin-top: 8px;
 }
@@ -1078,26 +1065,18 @@ document.head.insertAdjacentHTML(
   display: none;
 }
 
-.print-modal details[open] summary > span {
-  overflow: visible !important;
-}
-
-.print-modal details:not([open]) summary > span {
-  white-space: nowrap;
-}
-
 .print-modal .custom-settings summary {
-  position: relative;
-  padding: 4px 0;
-  margin: 10px 0 3px 0;
+  padding: 10px 12px;
+  margin: 14px 0 8px;
   cursor: pointer;
-  border-radius: 3px;
-  text-align: center;
-  background-color: rgb(233, 233, 237);
+  border: 1px solid #c5d2d5;
+  border-radius: 8px;
+  color: #27454c;
+  background-color: #f4f7f7;
   &::marker { content: ""; }
-  &::before { content: '+'; font-size: 18px; margin-right: 4px; }
-  [open] &::before { content: '-' }
-  &:hover { background-color:rgb(208, 208, 215); }
+  &::before { content: '+'; font-size: 18px; font-weight: 700; margin-right: 8px; }
+  &:hover { background-color: #e8f0f0; }
 }
+.print-modal .custom-settings[open] > summary::before { content: '-'; }
 </style>`
 );

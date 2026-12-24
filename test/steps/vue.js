@@ -21,6 +21,7 @@ Then('all Vue files satisfy the shared data and computed contract', async functi
     Object.assign(initConfig.user, { username: 'contract-user', login_url: '/accounts/login/', is_staff: false });
     Object.assign(g3w.state.project.state, {
       name: 'Local project', map_themes: { project: [{ theme: 'Roads' }], custom: [] },
+      layerstree: [{ nodes: [] }],
       edit_url: '/project/', layers_url: '/layers/',
     });
     Object.assign(g3w.state.content, {

@@ -474,35 +474,51 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
     g3w.state.project.state.crs = { authid: 'EPSG:3857', epsg: 3857 };
     localStorage.setItem('SPATIALBOOKMARKS', JSON.stringify({ other: [{ id: 'keep' }] }));
     const calls = [];
-    const originals = Object.fromEntries(['getMapExtent', 'getCrs', 'getEpsg', 'getProjection', 'zoomToExtent', 'getPermalink']
+    const originals = Object.fromEntries(['getMapExtent', 'getCrs', 'getEpsg', 'getProjection', 'zoomToExtent', 'getPermalink', 'highlight']
       .map(name => [name, g3w.app[name]]));
     Object.assign(g3w.app, {
       getMapExtent: () => [0, 0, 10, 10], getCrs: () => 'EPSG:3857', getEpsg: () => 'EPSG:3857',
       getProjection: () => ol.proj.get('EPSG:3857'),
       zoomToExtent: async (extent, options) => calls.push({ extent, ...options }),
       getPermalink: url => calls.push({ share: url.href }),
+      highlight: (geometry, options) => calls.push({ highlight: geometry || false, ...options }),
     });
     const bookmarks = await mountFormComponent(coreTestExports.Bookmarks);
     try {
       bookmarks.showAddForm();
       await Vue.nextTick();
-      const open = bookmarks.$refs.add_bookmark.open;
+      const open = bookmarks.showaddform && document.activeElement === bookmarks.$refs.add_bookmark_input
+        && !bookmarks.$el.querySelector('.content-bookmarks');
+      bookmarks.$el.querySelector('.bookmark-back').click();
+      await Vue.nextTick();
+      const back = !bookmarks.showaddform && document.activeElement === bookmarks.$refs.add_bookmark_button;
+      bookmarks.$refs.add_bookmark_button.click();
+      await Vue.nextTick();
       bookmarks.addbookmarkinput = 'City';
       bookmarks.addBookMark();
       await Vue.nextTick();
       const saved = JSON.parse(localStorage.getItem('SPATIALBOOKMARKS'));
       const bookmark = bookmarks.user_bookmarks[0];
+      await bookmarks.previewBookmark(bookmark);
+      bookmarks.clearPreview();
       await bookmarks.gotoSpatialBookmark(bookmark);
       await bookmarks.shareBookmark(bookmark);
       bookmarks.showAddForm();
       await Vue.nextTick();
       bookmarks.$emit('close');
       await Vue.nextTick();
+      await bookmarks.previewBookmark(bookmark);
+      let resolveExtent;
+      bookmarks.getBookmarkExtent = () => new Promise(resolve => { resolveExtent = resolve; });
+      const pendingPreview = bookmarks.previewBookmark(bookmark);
       bookmarks.removeBookMark(bookmark.id);
+      resolveExtent(bookmark.extent);
+      await pendingPreview;
       return {
-        open, staff: bookmarks.is_staff, mobile: bookmarks.is_mobile, language: bookmarks.lang,
+        open, back, staff: bookmarks.is_staff, language: bookmarks.lang,
         saved: { ...saved.project[0], id: !!saved.project[0].id }, other: saved.other,
-        calls, closed: !bookmarks.$refs.add_bookmark.open,
+        calls: calls.map(call => call.highlight ? { ...call, highlight: call.highlight.getExtent() } : call),
+        closed: !bookmarks.showaddform,
         remaining: JSON.parse(localStorage.getItem('SPATIALBOOKMARKS')).project,
         sidebarHidden: document.body.classList.contains('sidebar-collapse'),
       };
@@ -512,10 +528,21 @@ Then('spatial bookmarks persist and restore the selected map extent', async func
     }
   });
   assert.deepEqual(result, {
-    open: true, staff: true, mobile: true, language: 'en',
+    open: true, back: true, staff: true, language: 'en',
     saved: { id: true, name: 'City', extent: [0, 0, 10, 10], removable: true, crs: { authid: 'EPSG:3857', epsg: 3857 } },
     other: [{ id: 'keep' }],
-    calls: [{ extent: [0, 0, 10, 10], force: true }, { extent: [0, 0, 10, 10], force: true }, { share: 'http://core.test/' }],
+    calls: [
+      { highlight: [0, 0, 10, 10], zoom: false, duration: Infinity },
+      { highlight: false },
+      { highlight: false },
+      { extent: [0, 0, 10, 10], force: true },
+      { highlight: false },
+      { extent: [0, 0, 10, 10], force: true },
+      { share: 'http://core.test/' },
+      { highlight: false },
+      { highlight: [0, 0, 10, 10], zoom: false, duration: Infinity },
+      { highlight: false },
+    ],
     closed: true, remaining: [], sidebarHidden: true,
   });
 });

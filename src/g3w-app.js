@@ -531,10 +531,10 @@ export default new (class GUI extends Emitter {
       };
 
       // append to `g3w-menu`
-      sidebarItem.$on('hook:mounted', () => {
+      sidebarItem.$on('hook:mounted', async () => {
         const sidebar = document.getElementById('g3w-menu');
         if ([null, undefined].includes(options?.position) || options?.position < 0 || options?.position >= sidebar.children.length) {
-          sidebar.querySelector('#themes').insertAdjacentElement('beforebegin', sidebarItem.$el);
+          sidebar.querySelector('#catalog').insertAdjacentElement('beforebegin', sidebarItem.$el);
         } else {
           Array.from(sidebar.children).forEach((child, i) => {
             if (i === options?.position || child.id === options?.position) {
@@ -542,8 +542,13 @@ export default new (class GUI extends Emitter {
             }
           });
         }
-        component.mount(sidebarItem.$refs['component-placeholder']);
+        await component.mount(sidebarItem.$refs['component-placeholder']);
+        if (component.collapsible && component.getOpen()) {
+          component.click({ open: true });
+          this.showSidebar();
+        }
       }).$mount();
+      component.sidebarItem = sidebarItem;
       ApplicationState.sidebar.components.push(component);
     }
     return component;
@@ -564,6 +569,24 @@ export default new (class GUI extends Emitter {
   }
 
   /**
+   * Remove a sidebar item (added through `addComponent`)
+   * 
+   * @param { string } id component id
+   * 
+   * @since 4.2.0
+   */
+  removeComponent(id) {
+    const component = ApplicationState.sidebar.components.find(c => id === c.getId());
+    if (!component) {
+      return;
+    }
+    component.unmount();
+    component.sidebarItem?.$destroy();
+    component.sidebarItem?.$el?.remove();
+    ApplicationState.sidebar.components.splice(ApplicationState.sidebar.components.indexOf(component), 1);
+  }
+
+  /**
    * ORIGINAL SOURCE: src/index.prod.js@v4.0.0
    * ORIGINAL SOURCE: src/services/gui.js@v4.0.0
    */
@@ -575,6 +598,7 @@ export default new (class GUI extends Emitter {
       icon:               'far fa-bookmark',
       iconColor:          '#00bcd4',
       title:              'Bookmarks',
+      collapsible:        false,
       vueComponentObject: require('components/SpatialBookMarks.vue').default,
     }));
 
@@ -593,7 +617,7 @@ export default new (class GUI extends Emitter {
           querybuildersearches:  ApplicationState.querybuilder?.searches?.[ApplicationState.project.getId()] ?? []
         },
         title:                    ApplicationState.project.state.search_title || "search",
-        showPanel(o)              { return new (require('components/g3w-search')).SearchPanel(o, true) },
+        showPanel(o)              { return new (require('components/g3w-search')).SearchPanel(o) },
         getTitle()                { return this.title },
         async stop(d)             { return d },
         removeTool()              {},
@@ -604,7 +628,7 @@ export default new (class GUI extends Emitter {
     comp.onbefore('setOpen', bool => {
       const search = g3w.app.getComponent('search').getInternalComponent();
       // autotoggle query builder panel when there is no other saved search
-      if (bool && !search.state.searches.length && !search.state.querybuildersearches.length) {
+      if (bool && !document.querySelector('.search-dialog[open]') && !search.state.searches.length && !search.state.querybuildersearches.length) {
         search.showQueryBuilderPanel();
       }
     });
@@ -647,6 +671,7 @@ export default new (class GUI extends Emitter {
       });
     })();
     resize_observer2.observe(document.querySelector('.main-sidebar'));
+    resize_observer2.observe(document.querySelector('.g3w-map-controls.rv'));
 
     // update map state on sidebar toggle 
     (new MutationObserver(() => {
@@ -954,6 +979,7 @@ export default new (class GUI extends Emitter {
     ApplicationState.sidebar.title = content.title;
 
     data.push({ content, options: { parent: '#sidebar-panel-placeholder' } });
+    this.showSidebar();
   }
 
   async closePanel() {
@@ -972,36 +998,60 @@ export default new (class GUI extends Emitter {
     if (current) {
       current.content.internalPanel.$el.style.display = 'block';
       ApplicationState.sidebar.title                  = current.content.title;
+    } else {
+      this.hideSidebar();
+      ApplicationState.sidebar.components.forEach(component => {
+        if (!component.collapsible && component.getOpen()) {
+          component.setOpen(false);
+        }
+      });
     }
   }
 
   /**
    * @see https://www.w3schools.com/howto/howto_js_draggable.asp 
    */
-  #makeDraggable(el) {
+  makeDraggable(el, handle = el) {
     let x2 = 0, y2 = 0, x1 = 0, y1 = 0;
 
-    el.addEventListener('mousedown', e => {
+    const move = (left, top) => {
+      if (el.classList.contains('usermessage-tool') && !el.style.width) {
+        el.style.width = `${el.getBoundingClientRect().width}px`;
+      }
+      el.style.setProperty('margin', '0', 'important');
+      Object.assign(el.style, { transition: 'none', inset: 'auto', left: `${left}px`, top: `${top}px` });
+    };
+    if (handle !== el) {
+      handle.tabIndex = 0;
+      handle.addEventListener('keydown', event => {
+        const offset = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[event.key];
+        if (event.target === handle && offset) {
+          event.preventDefault();
+          const rect = el.getBoundingClientRect();
+          move(rect.left + offset[0], rect.top + offset[1]);
+        }
+      });
+    }
+    handle.style.cursor = 'move';
+    handle.addEventListener('pointerdown', e => {
       // skip dragging on form elements
-      if (['.select2-container', 'button', 'select', 'input', 'textarea', 'x-select'].some(i => e.target.closest(i))) {
+      if (e.button !== 0 || ['.select2-container', 'button', 'select', 'input', 'textarea', 'x-select'].some(i => e.target.closest(i))) {
         return;
       }
       e.preventDefault();
 
-      const rect = el.getBoundingClientRect();
-      if (!el.style.top)  el.style.top  = rect.top + "px";
-      if (!el.style.left) el.style.left = rect.left + "px";
-
       x1 = e.clientX;
       y1 = e.clientY;
 
-      document.addEventListener('mouseup', mouseUp);
-      document.addEventListener('mousemove', mouseMove);
+      document.addEventListener('pointerup', mouseUp);
+      document.addEventListener('pointercancel', mouseUp);
+      document.addEventListener('pointermove', mouseMove);
     });
 
     function mouseUp() {
-      document.removeEventListener('mouseup', mouseUp);
-      document.removeEventListener('mousemove', mouseMove);
+      document.removeEventListener('pointerup', mouseUp);
+      document.removeEventListener('pointercancel', mouseUp);
+      document.removeEventListener('pointermove', mouseMove);
     }
     
     function mouseMove(e) {
@@ -1011,8 +1061,10 @@ export default new (class GUI extends Emitter {
       x1 = e.clientX;
       y1 = e.clientY;
 
-      el.style.top  = (parseFloat(el.style.top)  - y2) + "px";
-      el.style.left = (parseFloat(el.style.left) - x2) + "px";
+      if (x2 || y2) {
+        const rect = el.getBoundingClientRect();
+        move(rect.left - x2, rect.top - y2);
+      }
     }
   }
 
@@ -1025,10 +1077,16 @@ export default new (class GUI extends Emitter {
     textMessage = false,
     closable = true,
     draggable = false,
+    modal = false,
+    mapInteractive = false,
     autoclose,
     hooks = {},
     iconClass = null, //@since 3.11.0
   } = {}) {
+
+    if ('tool' === type) {
+      this.closeToolDialogs();
+    }
 
     const icon = iconClass
       ? Vue.prototype.$fa(iconClass)
@@ -1042,18 +1100,18 @@ export default new (class GUI extends Emitter {
 
     const dialog = Object.assign(document.createElement('template'), {
         innerHTML: /* html */ `
-          <dialog class="usermessage-${type}" popover="manual">
-            <form tabindex="0">
-              <header>
+          <dialog class="${modal ? 'map-themes-dialog' : `usermessage-${type}`}" ${modal ? `data-tool-dialog data-tool-message${mapInteractive ? ' data-map-interactive' : ''}` : 'popover="manual"'} aria-label="${title ? _(title) : type.toUpperCase()}">
+            <${modal ? 'div' : 'form'} tabindex="0">
+              <header ${modal ? 'class="map-themes-header"' : ''}>
                 <i class = "${icon}"></i>
-                <div>
-                  <h4 style="font-weight: bold;">${title ? _(title): type.toUpperCase()}</h4>
+                <div ${modal ? 'style="flex: 1; min-width: 0;"' : ''}>
+                  <${modal ? 'h2' : 'h4'} style="font-weight: bold;">${title ? _(title): type.toUpperCase()}</${modal ? 'h2' : 'h4'}>
                   ${ subtitle ? `<h5>${_(subtitle)}</h5>` : '' }
                 </div>
-                <button type="button" value="cancel" style="align-self: flex-start;border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;width: 40px;height: 40px;${ closable ? '' : 'visibility:hidden;' }">&times;</button>
+                <button type="button" value="cancel" class="dialog-close-button" aria-label="${_('close')}" ${closable ? '' : 'hidden'}><i class="fas fa-times" aria-hidden="true"></i></button>
               </header>
               <div>${ textMessage ? message : _(message) }</div>
-            </form>
+            </${modal ? 'div' : 'form'}>
           </dialog>
       `.trim()
       }).content.firstChild;
@@ -1068,8 +1126,8 @@ export default new (class GUI extends Emitter {
       .filter(h => h)
       .forEach(h => dialog.appendChild((new (Vue.extend(h))().$mount()).$el));  
 
-    dialog.addEventListener('beforetoggle', e => {
-      if (e.newState === 'closed') {
+    dialog.addEventListener(modal ? 'close' : 'beforetoggle', e => {
+      if (modal || e.newState === 'closed') {
         // clean up childs (vue)
         Array.from(dialog.children).forEach(el => {
           el.__vue__?.$destroy();
@@ -1081,35 +1139,69 @@ export default new (class GUI extends Emitter {
 
     document.body.append(dialog);
 
-    dialog.showPopover();
-
-    if (draggable || 'tool' === type) {
-      this.#makeDraggable(dialog);
+    if (modal) {
+      this.showToolDialog(dialog);
+    } else {
+      dialog.showPopover();
     }
 
+    if (draggable || 'tool' === type) {
+      this.makeDraggable(dialog, modal || 'tool' === type ? dialog.querySelector('header') : dialog);
+    }
+
+    const close = () => modal ? dialog.close() : dialog.hidePopover();
     // close dialog on x icon
-    dialog.querySelector('button[value="cancel"]').addEventListener('click', () => {
-      dialog.hidePopover();
-    });
+    dialog.querySelector('button[value="cancel"]').addEventListener('click', close);
 
     if (autoclose) {
       const timer = setTimeout(() => {
-        dialog.hidePopover();
+        close();
         clearTimeout(timer)
       }, duration);
     }
 
     if ((autoclose || closable) && 'tool' !== type) {
       dialog.style.cursor = 'pointer';
-      dialog.addEventListener('click', () => {
-        dialog.hidePopover();
-      });
+      dialog.addEventListener('click', close);
     }
 
   }
 
+  /** Replace the current tool window; printing keeps the map interactive. */
+  showToolDialog(dialog, { draggable = false } = {}) {
+    this.closeToolDialogs(dialog);
+    dialog.returnValue = '';
+    if (draggable && !dialog.hasAttribute('data-draggable')) {
+      this.makeDraggable(dialog, dialog.querySelector('header'));
+      dialog.setAttribute('data-draggable', '');
+    }
+    if (draggable) {
+      ['margin', 'inset', 'left', 'top', 'transition'].forEach(property => dialog.style.removeProperty(property));
+    }
+    if (dialog.hasAttribute('data-map-interactive')) {
+      dialog.show();
+    } else {
+      dialog.showModal();
+    }
+  }
+
+  closeToolDialogs(except) {
+    this.closeUserMessage();
+    document.querySelectorAll('dialog[data-tool-dialog][open]').forEach(dialog => {
+      if (dialog !== except) {
+        // Child forms must not reopen their parent when another tool replaces them.
+        dialog.close('replace');
+      }
+    });
+  }
+
   closeUserMessage() {
-    document.querySelector('.usermessage-tool')?.hidePopover();
+    const dialog = document.querySelector('[data-tool-message], .usermessage-tool');
+    if (dialog?.hasAttribute('data-tool-message')) {
+      dialog.close();
+    } else {
+      dialog?.hidePopover();
+    }
   }
 
   /**
@@ -1136,7 +1228,7 @@ export default new (class GUI extends Emitter {
       innerHTML: /* html */ `
         <dialog class="${options.className || ''}">
           <form method="dialog">
-            <button value="cancel" ${(options.closeButton ?? true) ? '' : 'hidden'} style="border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 0 0 auto auto;width: 40px;height: 40px;">&times;</button>
+            <button value="cancel" class="dialog-close-button dialog-close-button-floating" aria-label="${_('close')}" ${(options.closeButton ?? true) ? '' : 'hidden'}><i class="fas fa-times" aria-hidden="true"></i></button>
             <h4 style="color: var(--skin-color); font-weight: 700;" ${options.title ? '' : 'hidden'}>${ options.title || '' }</h4>
             <menu style="display: flex;justify-content: end;gap: 5px;">
               ${
@@ -1713,7 +1805,10 @@ export default new (class GUI extends Emitter {
     const dialog = Object.assign(document.createElement('template'), {
       innerHTML: /* html */`
         <dialog id="share_modal">
-          <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31"><i class="fa fa-share-alt" style="margin-right: .5ch;"></i> ${_('Share via link')}</h4>
+          <header class="dialog-titlebar">
+            <h4 style="margin: 0;"><i class="fa fa-share-alt" style="margin-right: .5ch;"></i> ${_('Share via link')}</h4>
+            <button type="button" value="close" class="dialog-close-button" aria-label="${_('close')}"><i class="fas fa-times" aria-hidden="true"></i></button>
+          </header>
           <form method="dialog">
             <input readonly value = "${ url.toString() }" onfocus="event.target.select()" class="form-control mt-2" id="embed-link" />
             <label style="margin: 1em 0;" ${uparams.length ? '' : 'hidden' }>
@@ -1756,7 +1851,7 @@ export default new (class GUI extends Emitter {
     generate();
 
     dialog.addEventListener("click", e => {
-      if (e.target === dialog) {
+      if (e.target === dialog || 'close' === e.target.closest('button')?.value) {
         dialog.close();
       }
     });
@@ -1786,7 +1881,7 @@ export default new (class GUI extends Emitter {
               .join('')
           }
           <menu style="position: fixed;inset: 0;pointer-events: none;display: flex;padding: 0;margin: 0;justify-content: space-between;align-items: center;font: 50px Monospace;">
-            <button value="close" title="close"    style="width: 80px;height: 80px;border: 0;pointer-events: all;background: none;color: #fff;position: fixed;right: 0;top: 0;">🗙</button>
+            <button value="close" class="dialog-close-button" aria-label="${_('close')}" style="pointer-events: all;position: fixed;right: 12px;top: 12px;"><i class="fas fa-times" aria-hidden="true"></i></button>
             <button value="prev"  title="Previous" style="width: 80px;height: 80px;border: 0;pointer-events: all;" ${1 === images.length ? 'hidden' : ''}>&lsaquo;</button>
             <button value="next"  title="Next"     style="width: 80px;height: 80px;border: 0;pointer-events: all;" ${1 === images.length ? 'hidden' : ''}>&rsaquo;</button>
           </menu>
@@ -1825,6 +1920,7 @@ export default new (class GUI extends Emitter {
     const contents = document.querySelector('#contents');
     const sidebar  = document.querySelector('.main-sidebar');
     const footer   = document.querySelector('#map_footer');
+    const sidebar_width = sidebar.offsetWidth ? sidebar.offsetLeft + sidebar.offsetWidth : 0;
 
     const W        = app.getBoundingClientRect().width;
     const H        = window.innerHeight - navbar.offsetHeight;
@@ -1834,34 +1930,62 @@ export default new (class GUI extends Emitter {
     const h_split  = 'h' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
     const v_split  = 'v' === (ApplicationState.contentsdata.at(-1)?.options?.split ?? ApplicationState.split);
     const is_full  = 100 === ApplicationState.contentsdata.at(-1)?.options?.perc || (h_split ? panel.width_100 : panel.height_100);
+    const panel_gap = window.innerWidth >= 1000 && !document.body.classList.contains('is-iframe') ? 10 : 0;
 
     // percentage of secondary view (content)
     const scale    = is_full ? 1 : ((h_split ? panel.width: panel.height) /100);
 
     contents.parentElement.classList.toggle('full-size', is_full);
+    const controls_left = window.innerWidth > 767
+      ? document.querySelector('.sidebar-controls').offsetWidth + (panel_gap ? 15 : 10)
+      : 0;
+    const right_controls_width = document.querySelector('.g3w-map-controls.rv')?.offsetWidth || 50;
+    const full_left = sidebar_width + ((is_full || v_split)
+      ? Math.max(controls_left, is_full && h_split && window.innerWidth > 767 ? right_controls_width + 5 : 0)
+      : 0);
+    const content_right = window.innerWidth > 767
+      ? (h_split ? panel_gap : right_controls_width + panel_gap + 5)
+      : panel_gap;
 
     ApplicationState.sidebar.open = !document.body.classList.contains('sidebar-collapse');
 
     // reset scrollbars position (mobile ⇄ desktop)
     app.scrollTo(0,0);
 
+    let content_width = h_split ? Math.max(W * scale, 200) : W;
+    if (h_split && window.innerWidth > 767) {
+      content_width = is_full
+        ? Math.max(0, W - full_left - content_right)
+        : Math.min(content_width, Math.max(0, W - sidebar_width - right_controls_width - content_right - 5));
+    }
+
     // resize "content" (state)
     Object.assign(ApplicationState.content.sizes, {
-      width:  content.hidden ? 0 : (h_split ? Math.max(W * scale, 200) - (is_full && window.innerWidth > 767 ? sidebar.offsetWidth : 0) : W),
-      height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight : 0) : H - footer.offsetHeight) } 
+      width:  content.hidden ? 0 : content_width,
+      height: content.hidden ? 0 : (v_split ? Math.max(H * scale, 200) - (is_full && window.innerWidth > 767 ? footer.offsetHeight + panel_gap : 0) : H - footer.offsetHeight) }
     );
 
     // resize floating elements (sidebars, navbar, footer)
+    document.body.style.setProperty('--content-left', `${full_left}px`);
+    document.body.style.setProperty('--content-right', `${content_right}px`);
     document.body.style.setProperty('--mt', `${window.innerWidth < 767 && ApplicationState.sidebar.open    ? 0                                                           : navbar.offsetHeight}px`);
-    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width                        : 0}px`);
+    document.body.style.setProperty('--mr', `${h_split && !content.hidden                                  ? ApplicationState.content.sizes.width + content_right + (window.innerWidth > 767 ? right_controls_width + 5 : 0) : 0}px`);
     document.body.style.setProperty('--mb', `${v_split                                                     ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight}px`);
-    document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar.offsetWidth                                         : 0}px`);
+    document.body.style.setProperty('--ml', `${window.innerWidth > 767                                     ? sidebar_width                                               : 0}px`);
 
     // map controls layout vars (decoupled from map view padding vars)
     const controls_top       = 5;
-    const controls_right     = (h_split && !content.hidden ? ApplicationState.content.sizes.width : 0) + 5;
-    const controls_bottom    = v_split ? ApplicationState.content.sizes.height + footer.offsetHeight : footer.offsetHeight;
-    const controls_maxheight = Math.max(H - controls_top - controls_bottom, 0);
+    const controls_right     = h_split && !content.hidden && window.innerWidth > 767
+      ? ApplicationState.content.sizes.width + content_right + 5
+      : 5;
+    const controls_bottom    = footer.offsetHeight;
+    let controls_maxheight = Math.max(H - (panel_gap ? 10 : controls_top) - controls_bottom, 0);
+    const launcher = document.querySelector('.sidebar-controls-launcher');
+    if (is_full && h_split && !content.hidden && window.innerWidth > 767 && launcher?.offsetWidth) {
+      controls_maxheight = Math.max(0, Math.min(controls_maxheight,
+        launcher.getBoundingClientRect().top - document.querySelector('#map').getBoundingClientRect().top
+        - (panel_gap ? navbar.offsetHeight + 10 : controls_top) - 5));
+    }
 
     document.body.style.setProperty('--g3w-controls-top', `${controls_top}px`);
     document.body.style.setProperty('--g3w-controls-right', `${controls_right}px`);
@@ -5190,9 +5314,10 @@ export default new (class GUI extends Emitter {
     const dialog = this.downloadFeatures.dialog = Object.assign(document.createElement('template'), {
       innerHTML: /* html */`
         <dialog aria-label="${_('Export features')}">
-          <h4 style="margin: 0; padding: .5em; color: #FFF; position: sticky; top: 0; background-color: #212c31">
-            <i class="fas fa-download" style="margin-right: .5ch;"></i> ${_('Export features')}
-          </h4>
+          <header class="dialog-titlebar">
+            <h4 style="margin: 0;"><i class="fas fa-download" style="margin-right: .5ch;"></i> ${_('Export features')}</h4>
+            <button type="button" value="close" class="dialog-close-button" aria-label="${_('close')}"><i class="fas fa-times" aria-hidden="true"></i></button>
+          </header>
           <form method="dialog">
             <div class="form-group">
               <label>${_('Layer')}</label>
@@ -5255,7 +5380,7 @@ export default new (class GUI extends Emitter {
     });
 
     dialog.addEventListener('click', event => {
-      if (event.target === dialog) {
+      if (event.target === dialog || 'close' === event.target.closest('button')?.value) {
         dialog.close();
       }
     });
@@ -5475,6 +5600,38 @@ export default new (class GUI extends Emitter {
         })
       )
     ).map(({ value }) => value);
+  }
+
+  /**
+   * Logs debug information about the G3W-SUITE environment, including versions of the admin, client, plugins, browser, and operating system.
+   */
+  info() {
+    Promise
+      .allSettled([
+        new Promise((resolve) => {
+          const script = document.createElement('script');
+          script.src = 'https://unpkg.com/platform@1.3.6/platform.js';
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = resolve;
+          document.head.appendChild(script);
+        }),
+        new Promise((resolve) => this.state.complete ? resolve() : this.state.on('complete', resolve))
+      ])
+      .finally(async () => {
+        /** @since 3.8.0 */
+        const platform = window.platform || {};
+
+        window.console.info(`
+          [g3wsdk.info]\n
+          - g3w-admin: __${initConfig.version}__
+          - g3w-client: __${process.env.g3w_client_rev}__
+          ${Object.entries(window.initConfig.plugins).map((p) => (`    - ${p[0]}: __${p[1].version}__`)).join('\n')}
+          - browser: __${platform.name} ${platform.version}__
+          - operating system: __${platform.os.toString()}__
+          `.trim()
+        );
+      });
   }
 
   /**

@@ -12,7 +12,7 @@
   >
     <form method="dialog" style="padding: 15px;">
 
-      <button value="cancel" formnovalidate style="border: none;line-height: 1;font-weight: 700;font-size: 25px;background: none;position: absolute;inset: 15px 15px auto auto;width: 40px;height: 40px;">&times;</button>
+      <button value="cancel" formnovalidate class="dialog-close-button dialog-close-button-floating" :aria-label="$t('close')"><i class="fas fa-times" aria-hidden="true"></i></button>
 
       <h4
         style = "font-weight: bold"
@@ -527,8 +527,7 @@
         <button
           v-t            = "'close'"
           value          = "cancel"
-          class          = "btn btn-default"
-          style          = "font-weight: bold; min-width: 70px;"
+          class          = "btn btn-default add-layer-action"
           formnovalidate
         ></button>
 
@@ -536,7 +535,7 @@
         <button
           v-t         = "'add'"
           type        = "button"
-          class       = "btn btn-success"
+          class       = "btn btn-success add-layer-action"
           @click.stop = "addLayer"
           :disabled   = "!can_add_layer || loading"
           style       = "font-weight: bold; min-width: 70px; margin-bottom: 0; margin-left: 5px;"
@@ -1565,6 +1564,9 @@ export default {
 </script>
 
 <style scoped>
+  .add-layer-action                         { min-width: 70px; min-height: 44px; margin-bottom: 0; border: 0; border-radius: 8px; font-weight: 700; }
+  .btn-default.add-layer-action             { background: #edf1f2; color: #263238; }
+  .btn-default.add-layer-action:hover       { background: #dde5e7; }
   .g3w-color-picker                         { display: grid; gap: 8px; width: 100%; color: #263238; }
   .g3w-color-picker-heading                 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
   .g3w-color-picker-label                   { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px; margin: 0; font-weight: 600; }

@@ -274,6 +274,7 @@ Then('external image context actions update their map layer and fit its extent',
   await opacity.hover();
   await opacity.locator('input').fill('0.4');
   assert.equal(await this.corePage.evaluate(() => menuImage.getOpacity()), 0.4);
+  await opacity.locator('input').blur();
   const position = this.corePage.locator('.context-menu > li:has(> i.fa-sort)');
   await position.hover();
   await position.locator('li').first().click();

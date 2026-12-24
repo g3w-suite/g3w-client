@@ -41,6 +41,22 @@ Feature: Static client resources work offline
   Scenario: The application stylesheet controls layout and interactive states
     Then the actual application stylesheet styles a sample interface
 
+  @static-browser
+  Scenario: Desktop search and controls stay below the floating header
+    Then desktop search and the tools launcher stay clear of the header and sidebar
+
+  @static-browser @covers:src/static/app.css
+  Scenario: Desktop results panel stays clear of the floating header and footer
+    Then the right content panel has space below the header
+
+  @static-browser @covers:src/static/app.css
+  Scenario: Desktop map footer stays fixed when the sidebar opens
+    Then the sidebar and bottom controls leave the map footer unobstructed
+
+  @static-browser @covers:src/static/app.css
+  Scenario: Desktop branding remains readable beside the navigation
+    Then the desktop logo and project titles are clearly displayed
+
   @covers:src/static/README.md
   Scenario: Static resource maintenance instructions point to the upstream folder and local scripts
     Then the static resource documentation identifies its upstream folder and available build commands

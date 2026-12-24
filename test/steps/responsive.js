@@ -104,7 +104,7 @@ Then('the application shell matches the {string} screen profile', async function
   assert.equal(result.initial.buttonDisplay, expected.compact ? 'block' : 'none');
   assert.equal(result.openedOnce.open, expected.compact);
   assert.equal(result.openedOnce.collapsed, !expected.compact);
-  assert.equal(result.openedOnce.menuDirection, expected.compact ? 'column' : 'row');
+  assert.equal(result.openedOnce.menuDirection, 'row');
   if (expected.compact) {
     assert.equal(result.openedOnce.sidebarWidth, expected.viewport[0]);
     assert.equal(result.openedOnce.sidebarLeft, 0);

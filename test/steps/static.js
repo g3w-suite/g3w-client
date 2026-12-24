@@ -260,6 +260,202 @@ Then('the actual application stylesheet styles a sample interface', async functi
   });
 });
 
+Then('desktop search and the tools launcher stay clear of the header and sidebar', async function () {
+  const css = read('app.css').replace(/^@import.*$/gm, '');
+  const geocodingCss = read('map-controls', 'geocoding.js').match(/<style>([\s\S]*?)<\/style>/)[1];
+  await this.page.setContent(`
+    <style>${css}\n${geocodingCss}</style>
+    <div id="app">
+      <nav class="navbar" style="display:flex"><div class="navbar-brand-card has-geocoding"><a class="navbar-logo">Logo</a><hgroup class="project_title"><p class="h2">Demo</p><h1>Project</h1></hgroup></div></nav>
+      <nav class="sidebar-controls has-geocoding"><div class="ol-control sidebar-controls-launcher"><button>Tools</button></div></nav>
+      <aside class="main-sidebar"></aside>
+      <div id="map"><div class="ol-overlaycontainer-stopevent" style="position:absolute;inset:0"><div class="ol-geocoder"><form><input type="search"><button value="search">Search</button></form></div></div><div class="g3w-map-controls rv"><div class="ol-control"><button>Zoom</button></div></div></div>
+    </div>
+  `);
+  for (const height of [900, 550]) {
+    await this.page.setViewportSize({ width: 1440, height });
+    for (const sidebarWidth of [0, 350]) {
+      await this.page.evaluate(width => {
+        document.body.classList.toggle('sidebar-collapse', width === 0);
+        document.body.style.setProperty('--mt', '46px');
+        document.body.style.setProperty('--ml', `${width ? width + 10 : 0}px`);
+      }, sidebarWidth);
+      await this.page.waitForTimeout(350);
+      const bounds = await this.page.evaluate(() => {
+        const rect = selector => {
+          const { top, bottom, left, right } = document.querySelector(selector).getBoundingClientRect();
+          return { top, bottom, left, right };
+        };
+        return {
+          header: rect('.navbar'),
+          card: rect('.navbar-brand-card'),
+          sidebar: rect('.main-sidebar'),
+          control: rect('.sidebar-controls-launcher button'),
+          geocoder: rect('.ol-geocoder'),
+          search: rect('.ol-geocoder form'),
+          zoom: rect('.g3w-map-controls button'),
+        };
+      });
+      assert.ok(bounds.sidebar.top >= bounds.geocoder.bottom, JSON.stringify(bounds));
+      assert.ok(bounds.control.top >= bounds.header.bottom, JSON.stringify(bounds));
+      if (!sidebarWidth) assert.equal(bounds.control.left, bounds.header.left, JSON.stringify(bounds));
+      if (sidebarWidth) {
+        assert.equal(bounds.sidebar.left, bounds.header.left, JSON.stringify(bounds));
+        assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));
+      }
+      assert.ok(Math.abs(bounds.geocoder.top - bounds.card.bottom) <= 1, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.geocoder.left - bounds.card.left) <= 1, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.geocoder.right - bounds.card.right) <= 1, JSON.stringify(bounds));
+      assert.ok(bounds.search.bottom < bounds.control.top, JSON.stringify(bounds));
+      assert.ok(bounds.zoom.top >= bounds.header.bottom, JSON.stringify(bounds));
+      await this.page.locator('.ol-geocoder input').click();
+      assert.ok(await this.page.locator('.ol-geocoder input').evaluate(element => document.activeElement === element));
+    }
+  }
+  await this.page.evaluate(() => document.body.classList.add('is-iframe'));
+  assert.equal(await this.page.locator('.ol-geocoder').evaluate(element => getComputedStyle(element).position), 'static');
+});
+
+Then('the right content panel has space below the header', async function () {
+  const css = read('app.css').replace(/^@import.*$/gm, '');
+  await this.page.setContent(`
+    <style>${css}</style>
+    <nav class="navbar"></nav>
+    <div id="g3w-content" class="g3w-content split-h" style="width: 500px; height: calc(100vh - 76px)">
+      <div class="contents">Results</div>
+    </div>
+    <div id="map_footer">Map footer</div>
+  `);
+  await this.page.evaluate(() => {
+    document.body.style.setProperty('--mt', '46px');
+    document.body.style.setProperty('--content-right', '10px');
+  });
+  for (const width of [1000, 1440]) {
+    for (const height of [550, 900]) {
+      await this.page.setViewportSize({ width, height });
+      const bounds = await this.page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+        return { navbar: rect('.navbar'), panel: rect('#g3w-content'), footer: rect('#map_footer') };
+      });
+      assert.ok(bounds.panel.top - bounds.navbar.bottom >= 10, JSON.stringify(bounds));
+      assert.equal(bounds.panel.bottom, bounds.footer.top, JSON.stringify(bounds));
+      assert.equal(bounds.panel.right, width - 10, JSON.stringify(bounds));
+    }
+  }
+  await this.page.evaluate(() => {
+    document.body.classList.add('is-iframe');
+    document.body.style.setProperty('--content-right', '0px');
+  });
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 0);
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().right), 1440);
+  await this.page.evaluate(() => document.body.classList.remove('is-iframe'));
+  await this.page.setViewportSize({ width: 999, height: 900 });
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().top), 50);
+  assert.equal(await this.page.locator('#g3w-content').evaluate(element => element.getBoundingClientRect().right), 999);
+});
+
+Then('the sidebar and bottom controls leave the map footer unobstructed', async function () {
+  const css = read('app.css').replace(/^@import.*$/gm, '');
+  await this.page.setContent(`
+    <style>${css}</style>
+    <div id="app">
+      <aside class="main-sidebar"><div style="height:2000px">Layers</div></aside>
+      <div id="map"><div class="g3w-map-controls-left-bottom">
+        <div class="ol-baselayer-control ol-control"><button>Base</button></div>
+        <div class="ol-overviewmap ol-control"><button>Overview</button></div>
+        <div class="ol-zoom-history ol-control"><button>History</button></div>
+      </div></div>
+      <div id="map_footer">Map footer</div>
+    </div>
+  `);
+  for (const height of [550, 900]) {
+    await this.page.setViewportSize({ width: 1440, height });
+    let closedControls;
+    for (const sidebarWidth of [0, 350]) {
+      await this.page.evaluate(width => {
+        document.body.classList.toggle('sidebar-collapse', width === 0);
+        document.body.style.setProperty('--mt', '46px');
+        document.body.style.setProperty('--ml', `${width ? width + 10 : 0}px`);
+      }, sidebarWidth);
+      await this.page.waitForTimeout(350);
+      const bounds = await this.page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+        return {
+          sidebar: rect('.main-sidebar'),
+          footer: rect('#map_footer'),
+          controls: [...document.querySelectorAll('.g3w-map-controls-left-bottom button')].map(button => button.getBoundingClientRect().toJSON()),
+        };
+      });
+      assert.equal(bounds.footer.left, 0, JSON.stringify(bounds));
+      assert.equal(bounds.footer.right, 1440, JSON.stringify(bounds));
+      assert.equal(bounds.sidebar.bottom, bounds.footer.top, JSON.stringify(bounds));
+      for (const [index, control] of bounds.controls.entries()) {
+        assert.ok(control.left >= sidebarWidth + (sidebarWidth ? 10 : 0), JSON.stringify(bounds));
+        assert.ok(control.bottom <= bounds.footer.top, JSON.stringify(bounds));
+        if (closedControls) assert.ok(Math.abs(control.left - closedControls[index].left - 360) < 1, JSON.stringify(bounds));
+      }
+      if (!sidebarWidth) closedControls = bounds.controls;
+    }
+  }
+  assert.ok(await this.page.locator('.main-sidebar').evaluate(element => element.scrollHeight > element.clientHeight));
+});
+
+Then('the desktop logo and project titles are clearly displayed', async function () {
+  const css = read('app.css').replace(/^@import.*$/gm, '');
+  const logo = fs.readFileSync(path.join(staticDir, 'images/g3wsuite_logo.png')).toString('base64');
+  await this.page.setContent(`
+    <style>${css}</style>
+    <nav class="navbar" style="display:flex">
+      <div class="navbar-brand-card">
+        <a class="navbar-logo" href="#"><img alt="" src="data:image/png;base64,${logo}"></a>
+        <hgroup class="project_title"><p class="h2">Demo 4.0</p><h1>Official demo Vers. 4.0</h1></hgroup>
+      </div>
+      <dialog class="mobile-navbar-dialog" open><nav><ul class="nav-links" style="display:flex;list-style:none;padding:0;margin:0">
+        <li><a href="#">Maps</a></li><li><a href="#">Help</a></li><li><a href="#">Login</a></li>
+      </ul></nav></dialog>
+    </nav>
+  `);
+  for (const width of [1000, 1440]) {
+    await this.page.setViewportSize({ width, height: 900 });
+    const result = await this.page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return {
+        logo: rect('.navbar-logo img'), group: rect('.navbar-brand-card'),
+        title: rect('.project_title .h2'), subtitle: rect('.project_title h1'),
+        navigation: rect('.nav-links'),
+        titleSize: parseFloat(getComputedStyle(document.querySelector('.project_title .h2')).fontSize),
+        subtitleSize: parseFloat(getComputedStyle(document.querySelector('.project_title h1')).fontSize),
+      };
+    });
+    assert.ok(result.logo.width >= 140, JSON.stringify(result));
+    assert.ok(result.titleSize >= 18 && result.subtitleSize >= 16, JSON.stringify(result));
+    assert.ok(result.title.bottom <= result.subtitle.top, JSON.stringify(result));
+    assert.ok(result.title.top >= result.group.top && result.subtitle.bottom <= result.group.bottom, JSON.stringify(result));
+    assert.ok(result.group.right <= result.navigation.left, JSON.stringify(result));
+    assert.ok(result.navigation.right >= width - 12, JSON.stringify(result));
+  }
+  for (const skin of ['', 'skin-blue', 'skin-green', 'skin-red', 'skin-yellow', 'skin-purple', '#000000', '#ffffff']) {
+    const result = await this.page.evaluate(skin => {
+      document.body.className = skin;
+      document.body.style.setProperty('--skin-color', skin.startsWith('#') ? skin : '');
+      const cardStyle = getComputedStyle(document.querySelector('.navbar-brand-card'));
+      return {
+        titleColor: getComputedStyle(document.querySelector('.project_title .h2')).color,
+        subtitleColor: getComputedStyle(document.querySelector('.project_title h1')).color,
+        textShadows: [...document.querySelectorAll('.project_title > *')].map(element => getComputedStyle(element).textShadow),
+        cardBorderTop: cardStyle.borderTopColor,
+        cardBackgroundImage: cardStyle.backgroundImage,
+      };
+    }, skin);
+    assert.match(result.cardBackgroundImage, /linear-gradient/, skin || 'default');
+    assert.equal(result.titleColor, 'rgb(255, 255, 255)', skin || 'default');
+    assert.equal(result.subtitleColor, 'rgba(255, 255, 255, 0.78)', skin || 'default');
+    for (const shadow of result.textShadows) {
+      assert.equal(shadow, 'none', skin || 'default');
+    }
+  }
+});
+
 Then('the static resource documentation identifies its upstream folder and available build commands', function () {
   const documentation = read('README.md');
   const link = documentation.match(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/);

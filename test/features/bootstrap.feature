@@ -7,6 +7,38 @@ Feature: Offline production application
   Scenario: A configured project starts the complete application offline
     Then the production application displays its project catalog and a ready map
 
+  @covers:src/components/App.vue @covers:src/static/app.css
+  Scenario: Desktop tools open from a bottom launcher while mobile keeps its toolbar
+    Then the tools launcher opens and dismisses the existing sidebar actions
+
+  @search-geocoding @covers:src/components/App.vue @covers:src/static/map-controls/geocoding.js
+  Scenario: Project searches open next to geocoding
+    Then the search dialog opens from "geocoding"
+
+  @covers:src/components/App.vue
+  Scenario: Project searches remain in the tools when geocoding is unavailable
+    Then the search dialog opens from "sidebar"
+
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Desktop sidebar aligns with the floating header
+    Then the sidebar offset is included in the map layout
+
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Tool messages start below the logo and project title
+    Then tool messages avoid the header and remain draggable
+
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Desktop map controls stay to the left of the content panel
+    Then the right content margin is included in the map layout
+
+  @covers:src/g3w-app.js @covers:src/static/app.css
+  Scenario: Full-size content clears the header and sidebar controls in both orientations
+    Then full-size content respects the desktop margins
+
+  @covers:src/g3w-app.js @covers:src/components/App.vue @covers:src/static/app.css
+  Scenario: Results and map controls stay usable across layouts
+    Then results and map controls adapt to split orientation, size and viewport
+
   @ows-method @covers:src/index.prod.js @covers:src/g3w-layer.js @covers:src/g3w-app.js
   Scenario Outline: Map and coordinate queries use the configured OWS method
     Then map requests and a coordinate query use "<method>"
