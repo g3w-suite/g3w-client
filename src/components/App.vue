@@ -17,26 +17,28 @@
       style = "display: flex;justify-content: start; height: 50px;"
     >
 
-      <!-- LOGO -->
-      <a
-        v-if       = "logo_url"
-        :href      = "initConfig.header_logo_link || urls.frontendurl || '#'"
-        :target    = "initConfig.header_logo_link ? '_blank' : ''"
-        class      = "navbar-logo"
-        aria-label = "logo"
-      >
-        <img alt = "" :src = "logo_url" />
-      </a>
+      <div class = "navbar-brand-card" :class = "{ 'has-geocoding': geocodingAvailable }">
+        <!-- LOGO -->
+        <a
+          v-if       = "logo_url"
+          :href      = "initConfig.header_logo_link || urls.frontendurl || '#'"
+          :target    = "initConfig.header_logo_link ? '_blank' : ''"
+          class      = "navbar-logo"
+          aria-label = "logo"
+        >
+          <img alt = "" :src = "logo_url" />
+        </a>
+
+        <hgroup class  = "project_title">
+          <p class = "h2">{{ main_title }}</p>
+          <h1>{{ project_title }}</h1>
+        </hgroup>
+      </div>
 
       <button type="button" class="navbar-toggler" hidden="" @click="toggleMobileNavbar">
         <i aria-hidden = "true" class = "fas fa-bars" ></i>
         <b style="margin-left: 8px;">MENU</b>
       </button>
-
-      <hgroup class  = "project_title">
-        <p class = "h2">{{ main_title }}</p>
-        <h1>{{ project_title }}</h1>
-      </hgroup>
 
       <!-- Share one navigation list between the desktop navbar and mobile modal. -->
       <dialog

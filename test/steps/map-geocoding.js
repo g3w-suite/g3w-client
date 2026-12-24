@@ -240,7 +240,7 @@ Then('geocoding lazy geometry recovers from a failed request and skips missing g
   );
   assert.ok(actionStyles.length > 1, JSON.stringify(actionStyles));
   assert.ok(actionStyles.every(button => 44 === button.width), JSON.stringify(actionStyles));
-  assert.equal(actionStyles.at(-1).radius, '11px');
+  assert.equal(actionStyles.at(-1).radius, '7px');
   assert.ok(actionStyles.slice(0, -1).every(button => '0px' === button.radius), JSON.stringify(actionStyles));
   const missingResponse = this.corePage.waitForResponse('**/geocoding/geometry/6');
   await this.corePage.locator('.ol-geocoder li.areas .gcd-name').filter({ hasText: 'Roma missing geometry' }).click();

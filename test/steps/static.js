@@ -266,7 +266,7 @@ Then('desktop search and the tools launcher stay clear of the header and sidebar
   await this.page.setContent(`
     <style>${css}\n${geocodingCss}</style>
     <div id="app">
-      <nav class="navbar" style="display:flex"><a class="navbar-logo">Logo</a><hgroup class="project_title">Project</hgroup></nav>
+      <nav class="navbar" style="display:flex"><div class="navbar-brand-card has-geocoding"><a class="navbar-logo">Logo</a><hgroup class="project_title"><p class="h2">Demo</p><h1>Project</h1></hgroup></div></nav>
       <nav class="sidebar-controls has-geocoding"><div class="ol-control sidebar-controls-launcher"><button>Tools</button></div></nav>
       <aside class="main-sidebar"></aside>
       <div id="map"><div class="ol-overlaycontainer-stopevent" style="position:absolute;inset:0"><div class="ol-geocoder"><form><input type="search"><button value="search">Search</button></form></div></div><div class="g3w-map-controls rv"><div class="ol-control"><button>Zoom</button></div></div></div>
@@ -288,23 +288,25 @@ Then('desktop search and the tools launcher stay clear of the header and sidebar
         };
         return {
           header: rect('.navbar'),
+          card: rect('.navbar-brand-card'),
           sidebar: rect('.main-sidebar'),
-          title: rect('.project_title'),
           control: rect('.sidebar-controls-launcher button'),
+          geocoder: rect('.ol-geocoder'),
           search: rect('.ol-geocoder form'),
           zoom: rect('.g3w-map-controls button'),
         };
       });
-      assert.ok(bounds.sidebar.top >= bounds.header.bottom, JSON.stringify(bounds));
+      assert.ok(bounds.sidebar.top >= bounds.geocoder.bottom, JSON.stringify(bounds));
       assert.ok(bounds.control.top >= bounds.header.bottom, JSON.stringify(bounds));
       if (!sidebarWidth) assert.equal(bounds.control.left, bounds.header.left, JSON.stringify(bounds));
       if (sidebarWidth) {
         assert.equal(bounds.sidebar.left, bounds.header.left, JSON.stringify(bounds));
         assert.ok(bounds.control.left >= bounds.sidebar.right, JSON.stringify(bounds));
       }
-      assert.equal(bounds.search.top, bounds.title.top, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.geocoder.top - bounds.card.bottom) <= 1, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.geocoder.left - bounds.card.left) <= 1, JSON.stringify(bounds));
+      assert.ok(Math.abs(bounds.geocoder.right - bounds.card.right) <= 1, JSON.stringify(bounds));
       assert.ok(bounds.search.bottom < bounds.control.top, JSON.stringify(bounds));
-      assert.ok(bounds.search.left >= bounds.title.right + 9, JSON.stringify(bounds));
       assert.ok(bounds.zoom.top >= bounds.header.bottom, JSON.stringify(bounds));
       await this.page.locator('.ol-geocoder input').click();
       assert.ok(await this.page.locator('.ol-geocoder input').evaluate(element => document.activeElement === element));
@@ -404,8 +406,10 @@ Then('the desktop logo and project titles are clearly displayed', async function
   await this.page.setContent(`
     <style>${css}</style>
     <nav class="navbar" style="display:flex">
-      <a class="navbar-logo" href="#"><img alt="" src="data:image/png;base64,${logo}"></a>
-      <hgroup class="project_title"><p class="h2">Demo 4.0</p><h1>Official demo Vers. 4.0</h1></hgroup>
+      <div class="navbar-brand-card">
+        <a class="navbar-logo" href="#"><img alt="" src="data:image/png;base64,${logo}"></a>
+        <hgroup class="project_title"><p class="h2">Demo 4.0</p><h1>Official demo Vers. 4.0</h1></hgroup>
+      </div>
       <dialog class="mobile-navbar-dialog" open><nav><ul class="nav-links" style="display:flex;list-style:none;padding:0;margin:0">
         <li><a href="#">Maps</a></li><li><a href="#">Help</a></li><li><a href="#">Login</a></li>
       </ul></nav></dialog>
@@ -416,7 +420,7 @@ Then('the desktop logo and project titles are clearly displayed', async function
     const result = await this.page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
       return {
-        logo: rect('.navbar-logo img'), group: rect('.project_title'),
+        logo: rect('.navbar-logo img'), group: rect('.navbar-brand-card'),
         title: rect('.project_title .h2'), subtitle: rect('.project_title h1'),
         navigation: rect('.nav-links'),
         titleSize: parseFloat(getComputedStyle(document.querySelector('.project_title .h2')).fontSize),
@@ -428,25 +432,26 @@ Then('the desktop logo and project titles are clearly displayed', async function
     assert.ok(result.title.bottom <= result.subtitle.top, JSON.stringify(result));
     assert.ok(result.title.top >= result.group.top && result.subtitle.bottom <= result.group.bottom, JSON.stringify(result));
     assert.ok(result.group.right <= result.navigation.left, JSON.stringify(result));
+    assert.ok(result.navigation.right >= width - 12, JSON.stringify(result));
   }
   for (const skin of ['', 'skin-blue', 'skin-green', 'skin-red', 'skin-yellow', 'skin-purple', '#000000', '#ffffff']) {
     const result = await this.page.evaluate(skin => {
       document.body.className = skin;
       document.body.style.setProperty('--skin-color', skin.startsWith('#') ? skin : '');
-      const titleStyle = getComputedStyle(document.querySelector('.project_title'));
+      const cardStyle = getComputedStyle(document.querySelector('.navbar-brand-card'));
       return {
-        textStyles: [...document.querySelectorAll('.project_title > *')].map(element => ({
-          color: getComputedStyle(element).color,
-          textShadow: getComputedStyle(element).textShadow,
-        })),
-        titleBackground: titleStyle.backgroundColor,
-        logoBackground: getComputedStyle(document.querySelector('.navbar-logo')).backgroundColor,
+        titleColor: getComputedStyle(document.querySelector('.project_title .h2')).color,
+        subtitleColor: getComputedStyle(document.querySelector('.project_title h1')).color,
+        textShadows: [...document.querySelectorAll('.project_title > *')].map(element => getComputedStyle(element).textShadow),
+        cardBorderTop: cardStyle.borderTopColor,
+        cardBackgroundImage: cardStyle.backgroundImage,
       };
     }, skin);
-    assert.equal(result.titleBackground, result.logoBackground, skin || 'default');
-    for (const style of result.textStyles) {
-      assert.equal(style.color, 'rgb(255, 255, 255)', skin || 'default');
-      assert.equal(style.textShadow, 'none', skin || 'default');
+    assert.match(result.cardBackgroundImage, /linear-gradient/, skin || 'default');
+    assert.equal(result.titleColor, 'rgb(255, 255, 255)', skin || 'default');
+    assert.equal(result.subtitleColor, 'rgba(255, 255, 255, 0.78)', skin || 'default');
+    for (const shadow of result.textShadows) {
+      assert.equal(shadow, 'none', skin || 'default');
     }
   }
 });
