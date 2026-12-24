@@ -569,6 +569,19 @@ Then('the search dialog opens from {string}', async function (location) {
     await button.waitFor({ state: 'visible' });
     assert.equal(await sidebarSearch.count(), 0);
     assert.equal(await button.evaluate(element => element === element.parentElement.firstElementChild), true);
+    const layout = await button.evaluate(element => {
+      const form = element.parentElement.querySelector('form');
+      element.parentElement.style.transition = 'none';
+      const buttonBounds = element.getBoundingClientRect();
+      const formBounds = form.getBoundingClientRect();
+      element.hidden = true;
+      const widthWithoutButton = form.getBoundingClientRect().width;
+      element.hidden = false;
+      element.parentElement.style.transition = '';
+      return { buttonRight: buttonBounds.right, formLeft: formBounds.left, formWidth: formBounds.width, widthWithoutButton };
+    });
+    assert.ok(layout.buttonRight < layout.formLeft, JSON.stringify(layout));
+    assert.ok(Math.abs(layout.formWidth - layout.widthWithoutButton) < 1, JSON.stringify(layout));
     await button.focus();
     await button.press('Enter');
   } else {
@@ -584,9 +597,13 @@ Then('the search dialog opens from {string}', async function (location) {
   await dialog.waitFor({ state: 'hidden' });
   if (location === 'geocoding') {
     assert.equal(await button.evaluate(element => document.activeElement === element), true);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const bounds = await button.boundingBox();
-    assert.ok(bounds && bounds.x >= 0 && bounds.width >= 24);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(400);
+      const bounds = await button.boundingBox();
+      const form = await page.locator('.ol-geocoder form').boundingBox();
+      assert.ok(bounds && form && bounds.x >= 0 && bounds.width >= 24 && bounds.x + bounds.width < form.x && form.x + form.width <= width, JSON.stringify({ bounds, form }));
+    }
     await button.click();
     await dialog.waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
